@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-26 20:47";</script>
+<script>window.ARCUS_VERSAO = "2026-12-26 21:05";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -21927,5 +21927,6 @@ function arcusPodePersistirContagem(leituraCompleta){
   window.__arcusLote1330Teste={quotaGuard:true,lazyImgs:true};
 })();
 </script>
+<script>/* contador visita anonimo: 1x por aba, so o numero */(function(){try{var k="arcus-visita-app";if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");fetch("https://arcus-gestao-avisos.henryfigueira539.workers.dev/visita",{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain"},body:JSON.stringify({pagina:"app"})}).catch(function(){});}catch(e){}})();</script>
 </body>
 </html>
