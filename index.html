@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-26 21:05";</script>
+<script>window.ARCUS_VERSAO = "2026-12-27 09:29";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -4063,13 +4063,14 @@ function telaLogin(){
       <div style="font-family:'Playfair Display',Georgia,serif;font-size:26px;font-weight:800;margin:2px 18px 4px">Sejam bem-vindos(as)!</div>
       <p class="muted" style="margin:0 18px">Onde escritores(as) e leitores(as) são valorizados(as) do jeito certo. Comece o seu arco.</p>
     </div>
-    <div class="destaque" style="padding:16px 18px;margin:16px 0 6px">
+    <button class="btn" style="width:100%;margin-top:16px" onclick="telaConta('gratis')">Criar conta grátis</button>
+    <p class="muted" style="text-align:center;margin:8px 0 0">Publicar grátis · Ler grátis</p>
+    <button class="btn sec" style="width:100%;margin-top:12px" onclick="telaEntrar()">Já tenho conta</button>
+    <div class="destaque" style="padding:14px 16px;margin:16px 0 6px">
       <small>Arcus Premium · R$10/mês</small>
       <h3 style="margin:6px 0 4px">Tenha acesso completo aos seus livros e sagas preferidas.</h3>
       <button class="btn branco" style="width:100%;margin-top:10px" onclick="telaConta('premium')">Assinar Premium</button>
     </div>
-    <button style="width:100%;margin:10px 0 4px;background:none;border:none;color:var(--muted);font-size:14px;font-weight:700;text-decoration:underline" onclick="telaConta('gratis')">Continuar no plano grátis</button>
-    <button class="btn sec" style="width:100%;margin-top:10px" onclick="telaEntrar()">Já tenho conta</button>
     <button style="width:100%;margin-top:14px;background:none;border:none;color:var(--muted);font-size:12px;font-weight:700;opacity:.65" onclick="telaAdminLogin()">Administrador</button>
   `);
 }
