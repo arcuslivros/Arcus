@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-27 09:29";</script>
+<script>window.ARCUS_VERSAO = "2026-12-27 21:05";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -492,7 +492,7 @@ function telaDataNascimentoObrigatoria(){
     <p class="muted" style="line-height:1.6">Ela é obrigatória pra entrar no Arcus. O aplicativo calcula sua idade automaticamente: quem tem menos de 18 anos usa o Arcus normalmente, mas não lê nem publica conteúdo +18. Sua data fica privada na sua conta e não aparece no perfil.</p>
     <div class="card">
       <div class="campo"><label>Data de nascimento</label>
-      <input id="conta-nascimento" type="date" autocomplete="bday" required></div>
+      <input id="conta-nascimento" type="date" autocomplete="bday" required value="${validarDataNascimentoArcus(dataNascimentoConta).ok?dataNascimentoConta:""}"></div>
       <button class="btn" style="width:100%" onclick="salvarDataNascimentoObrigatoria()">Continuar</button>
       <button class="btn sec" style="width:100%;margin-top:10px" onclick="sairConta()">Sair da conta</button>
     </div>`);
@@ -538,7 +538,18 @@ async function exigirDataNascimentoArcus(user,destino){
   if(ehAdminDe(user)) return true;
   if(nascimentoConhecido&&usuarioAtual&&usuarioAtual.uid===user.uid) return true;
   try{
-    const snap=await db.collection("usuarios").doc(user.uid).get({source:"server"});
+    let snap=await db.collection("usuarios").doc(user.uid).get({source:"server"});
+    /* conta recem-criada: o listener de login pode ler antes
+       de criarContaEmail gravar usuarios (com a data). Sem
+       esperar, caia na tela de nascimento vazia de novo. */
+    const recemCriada=user.metadata&&user.metadata.creationTime
+      &&Date.now()-new Date(user.metadata.creationTime).getTime()<180000;
+    for(let i=0;recemCriada&&i<4
+        &&!(snap.exists&&validarDataNascimentoArcus((snap.data()||{}).dataNascimento).ok);i++){
+      await new Promise(r=>setTimeout(r,700));
+      if(nascimentoConhecido&&usuarioAtual&&usuarioAtual.uid===user.uid) return true;
+      snap=await db.collection("usuarios").doc(user.uid).get({source:"server"});
+    }
     const d=snap.exists?(snap.data()||{}):{};
     const v=aplicarDataNascimentoArcus(d,user.uid);
     if(v.ok){
@@ -598,6 +609,7 @@ async function criarContaEmail(destino){
       const dono=(await db.collection("perfis").doc(usuarioDigitado).get()).data();
       if(dono && dono.uid){ toast("Este usuário já está sendo usado. Escolha outro @."); return; }
     }
+    window.__arcusCriandoContaEmail=true;
     const cred = await auth.createUserWithEmailAndPassword(email, senha);
     if(window.__arcusPrepararConta) __arcusPrepararConta(cred.user.uid);
     meuNome = nomeProprioArcus(email, nomeDigitado);
@@ -620,7 +632,8 @@ async function criarContaEmail(destino){
       : "Conta criada! Confirme seu e-mail em Perfil → Configurações para ativar o perfil");
     entrarApp(); if(destino==="premium") telaAssinar();
   }catch(e){ erroAuth(e); }
-  finally{ loginEmAndamento=false; travarBotoesLogin(false); }
+  finally{ window.__arcusCriandoContaEmail=false;
+    loginEmAndamento=false; travarBotoesLogin(false); }
 }
 let loginEmAndamento=false;
 function travarBotoesLogin(travar){
@@ -879,6 +892,11 @@ if(auth) auth.onAuthStateChanged(async u=>{
   }
   sessaoRestaurada = true;
   clearTimeout(timerLoginBoot);
+  /* cadastro por e-mail em andamento: quem conduz e
+     criarContaEmail (grava usuarios+data e entra). Rodar o
+     fluxo de sessao aqui no meio lia o doc ainda inexistente
+     e jogava pra tela de nascimento vazia. */
+  if(window.__arcusCriandoContaEmail) return;
   try{ localStorage.setItem("arcus_ultima_conta", u.uid); }catch(e){}
   ehAdmin = ehAdminDe(u);
   if(db && window.__ultimoAcessoGravado!==u.uid){
@@ -6076,6 +6094,12 @@ carregarPerfil = async u => { await perfilBaseSeguir(u); await carregarSeguindo(
 let avisoPerfilPublicoMostrado=false;
 async function publicarPerfilPublico(){
   if(!db || !usuarioAtual || !meuUsuario) return false;
+  /* regra: perfil publico so com e-mail confirmado (Google ja
+     vem confirmado). Conta nova de e-mail ainda nao confirmou:
+     nao tenta gravar (dava permission-denied e toast de erro
+     logo no cadastro); publica sozinha apos confirmar. */
+  if(!ehAdmin && usuarioAtual.emailVerified===false)
+    return "aguardando-confirmacao";
   const uidPublicar=usuarioAtual.uid;
   let nick=idSeguro(meuUsuario); if(!nick) return false;
   if(window.__arcusContaOficial||window.__souArcusOficial) return false;
