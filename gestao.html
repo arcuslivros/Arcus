@@ -371,7 +371,7 @@ function escutar(nome,destino,query,limite){
   e=>{console.log(nome,e);toast("Não consegui ler "+nome+": "+msgErro(e))}))}
 function iniciarListeners(){
  if(ouvindo||!db)return;ouvindo=true;
- escutar("usuarios","usuarios",null,2000);
+ escutar("usuarios","usuarios",null,10000); /* teto alto: conta nova nunca some da lista por corte */
  escutar("codigos","codigos",null,2000);
  escutar("obras","obras",null,1000);
  escutar("denuncias","denuncias",null,500);

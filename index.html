@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-27 23:00";</script>
+<script>window.ARCUS_VERSAO = "2026-12-27 23:15";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -388,7 +388,22 @@ function erroAuth(e){
     "auth/network-request-failed":"Sem conexão com o servidor de login. Confere a internet e tenta de novo.",
     "auth/internal-error":"O login com Google falhou neste navegador. Tenta entrar com e-mail e senha, ou avise a moderação se repetir.",
     "auth/operation-not-allowed":"Login com Google desativado no servidor. Avise a moderação.",
-    "auth/too-many-requests":"Muitas tentativas seguidas. Espera um pouco e tenta de novo."
+    "auth/too-many-requests":"Muitas tentativas seguidas. Espera um pouco e tenta de novo.",
+    "auth/missing-password":"Informa sua senha.",
+    "auth/missing-email":"Informa seu e-mail.",
+    "auth/invalid-login-credentials":"E-mail ou senha incorretos.",
+    "auth/user-disabled":"Esta conta foi desativada. Fala com a moderação.",
+    "auth/account-exists-with-different-credential":"Já existe conta com esse e-mail por outro caminho. Entra do jeito que você criou a conta.",
+    "auth/credential-already-in-use":"Essa conta já está em uso. Tenta entrar.",
+    "auth/quota-exceeded":"Muitas tentativas agora. Espera um pouco e tenta de novo.",
+    "auth/web-storage-unsupported":"Este navegador não guarda login. Abre o Arcus no navegador do celular.",
+    "auth/redirect-cancelled-by-user":"Login com Google cancelado.",
+    "auth/cancelled-popup-request":"Login com Google cancelado.",
+    "auth/operation-not-supported-in-this-environment":"Aqui dentro o Google bloqueia o login. Abre o Arcus no navegador do celular.",
+    "permission-denied":"O banco recusou essa ação. Se repetir, avise a moderação.",
+    "unavailable":"Sem conexão com o banco agora. Confere a internet e tenta de novo.",
+    "resource-exhausted":"O banco bateu no limite de uso de hoje. Tenta de novo mais tarde.",
+    "deadline-exceeded":"Demorou demais pra responder. Tenta de novo."
   };
   toast(m[e.code] || "Não consegui agora — confere a conexão e tenta de novo");
 }
@@ -407,7 +422,9 @@ function baseUsuarioArcus(email,nome){
   return (bruto.length>=3?bruto:"leitor").slice(0,24);
 }
 function nomeProprioArcus(email,nome){
-  if(nome&&String(nome).trim()&&String(nome).trim()!=="Leitor(a)") return String(nome).trim().slice(0,80);
+  let n=String(nome||"").replace(/[✓✔☑]/g,"").trim().slice(0,80);
+  if(/^arcus(\b|\s|_|\.|$)/i.test(n)) n=n.replace(/^arcus[\s_.]*/i,"").trim();
+  if(n&&n!=="Leitor(a)") return n;
   return "Leitor(a)";
 }
 function contaConfirmadaArcus(){
@@ -416,7 +433,7 @@ function contaConfirmadaArcus(){
 async function confirmarEmailAgora(){
   if(!usuarioAtual){ toast("Entre na conta primeiro"); return; }
   try{ await usuarioAtual.reload(); await usuarioAtual.getIdToken(true);
-    if(usuarioAtual.emailVerified){ toast("E-mail confirmado! Conta liberada"); telaPerfil(); }
+    if(usuarioAtual.emailVerified){ toast("E-mail confirmado! Conta liberada"); await publicarPerfilPublico(); telaPerfil(); }
     else toast("Ainda não confirmei — clica no link do e-mail e tenta de novo");
   }catch(e){ toast("Não consegui conferir agora. Tenta de novo em alguns minutos"); }
 }
@@ -462,7 +479,11 @@ let nascimentoPendenteGoogle=null, destinoAposNascimento="gratis";
 function validarDataNascimentoArcus(valor,hoje){
   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(valor||""));
   if(!m) return {ok:false,maior:false,idade:0};
-  const ano=+m[1],mes=+m[2],dia=+m[3],agora=hoje||new Date();
+  const ano=+m[1],mes=+m[2],dia=+m[3];
+  let agora=hoje;
+  if(!agora){ /* idade pelo dia de Manaus, igual a regra do banco */
+    try{ const partes=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Manaus",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()).split("-");
+      agora=new Date(+partes[0],+partes[1]-1,+partes[2]); }catch(e){ agora=new Date(); } }
   const data=new Date(ano,mes-1,dia);
   if(data.getFullYear()!==ano||data.getMonth()!==mes-1||data.getDate()!==dia)
     return {ok:false,maior:false,idade:0};
@@ -531,7 +552,9 @@ async function salvarDataNascimentoObrigatoria(){
       :"Data salva. Conteúdo +18 fica bloqueado até você completar 18 anos");
     entrarApp();
     if(destinoAposNascimento==="premium") telaAssinar();
-  }catch(e){ toast("Não consegui salvar sua data de nascimento — confira a internet e tenta de novo"); }
+  }catch(e){
+    if(bloqueioConta&&!ehAdmin){ telaContaBloqueada(); return; }
+    toast("Não consegui salvar sua data de nascimento — confira a internet e tenta de novo"); }
 }
 async function exigirDataNascimentoArcus(user,destino){
   if(!user) return false;
@@ -559,9 +582,13 @@ async function exigirDataNascimentoArcus(user,destino){
       return true;
     }
   }catch(e){
-    /* offline/sem servidor: nao expulsa quem ja estava dentro;
+    /* offline/sem servidor: nao expulsa quem ja estava dentro
+       nem quem tem data valida guardada neste aparelho;
        +18 continua barrado ate a data ser conhecida */
     if(dentroDoApp) return true;
+    try{ const cacheNasc=JSON.parse(localStorage.getItem("arcus_perfil_"+user.uid));
+      if(cacheNasc&&validarDataNascimentoArcus(cacheNasc.dataNascimento).ok){
+        aplicarDataNascimentoArcus(cacheNasc,user.uid); return true; } }catch(e2){}
   }
   destinoAposNascimento=destino||"gratis";
   if(!nascimentoPendenteGoogle&&(user.providerData||[])
@@ -586,7 +613,7 @@ async function podeConteudo18Arcus(acao){
 window.__arcusNascimentoTeste={validarDataNascimentoArcus,aplicarDataNascimentoArcus};
 async function criarContaEmail(destino){
   if(loginEmAndamento) return;
-  const email = document.getElementById("conta-email").value.trim();
+  const email = document.getElementById("conta-email").value.trim().toLowerCase();
   const senha = document.getElementById("conta-senha").value;
   const confirma = document.getElementById("conta-confirma").value;
   const nomeDigitado = (document.getElementById("conta-nome")||{}).value?.trim() || "";
@@ -594,33 +621,52 @@ async function criarContaEmail(destino){
     .trim().replace(/^@/,"").toLowerCase();
   const nascimentoDigitado=(document.getElementById("conta-nascimento")||{}).value||"";
   const nascimentoValidado=validarDataNascimentoArcus(nascimentoDigitado);
-  if(!nascimentoValidado.ok){ toast("Informa sua data de nascimento"); return; }
-  if(senha !== confirma){ toast("As senhas não conferem"); return; }
-  if(senha.length<8){ toast("Senha nova: usa pelo menos 8 caracteres"); return; }
-  if(nomeDigitado && /[✓✔☑]/.test(nomeDigitado)){ toast("No nome não use símbolo de verificado"); return; }
+  if(!nomeDigitado){ toast("Informa seu nome"); return; }
+  if(nomeDigitado.length>80){ toast("Nome muito grande: usa até 80 caracteres"); return; }
+  if(/[✓✔☑]/.test(nomeDigitado)){ toast("No nome não use símbolo de verificado"); return; }
   if(/^arcus(\b|\s|_|\.|$)/i.test(nomeDigitado.trim())){ toast("Esse nome é do perfil oficial do Arcus"); return; }
   if(usuarioDigitado && !/^[a-z0-9._-]{2,30}$/.test(usuarioDigitado)){
     toast("No @ use só letras sem acento, números, ponto, _ ou -"); return; }
   if(usuarioDigitado && usuarioReservadoArcus(usuarioDigitado)){
     toast("Esse @ é reservado do Arcus. Escolha outro @."); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast("E-mail inválido, confere aí."); return; }
+  if(senha.length<8){ toast("Senha nova: usa pelo menos 8 caracteres"); return; }
+  if(senha !== confirma){ toast("As senhas não conferem"); return; }
+  if(!nascimentoDigitado){ toast("Informa sua data de nascimento"); return; }
+  if(!nascimentoValidado.ok){
+    const anoNasc=+nascimentoDigitado.slice(0,4);
+    toast(anoNasc>new Date().getFullYear()
+      ? "Data de nascimento no futuro não vale. Confere aí."
+      : "Informa uma data de nascimento válida"); return; }
   loginEmAndamento=true; travarBotoesLogin(true);
+  let contaAuthCriada=false;
   try{
-    if(usuarioDigitado){
-      const dono=(await db.collection("perfis").doc(usuarioDigitado).get()).data();
-      if(dono && dono.uid){ toast("Este usuário já está sendo usado. Escolha outro @."); return; }
-    }
     window.__arcusCriandoContaEmail=true;
     const cred = await auth.createUserWithEmailAndPassword(email, senha);
+    contaAuthCriada=true;
     if(window.__arcusPrepararConta) __arcusPrepararConta(cred.user.uid);
     meuNome = nomeProprioArcus(email, nomeDigitado);
-    meuUsuario = usuarioDigitado
-      || await gerarUsuarioUnicoArcus(email, nomeDigitado, cred.user.uid);
-    await db.collection("usuarios").doc(cred.user.uid).set({
-      email, nome: meuNome, usuario: meuUsuario, plano: "gratis",
-      dataNascimento:nascimentoDigitado, maioridade18:nascimentoValidado.maior,
-      criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
-      ultimoAcesso: Date.now()
-    }, {merge:true});
+    /* @ conferido DEPOIS de logar: deslogado a regra barra ler
+       perfis e o cadastro morria com erro de conexao. @ ocupado
+       nao desfaz a conta: gera outro e avisa. */
+    meuUsuario = usuarioDigitado;
+    if(meuUsuario){
+      try{ const dono=(await db.collection("perfis").doc(meuUsuario).get({source:"server"})).data();
+        if(dono && dono.uid && dono.uid!==cred.user.uid) meuUsuario="";
+      }catch(e){ meuUsuario=""; }
+    }
+    if(!meuUsuario) meuUsuario=await gerarUsuarioUnicoArcus(email, nomeDigitado, cred.user.uid);
+    let gravou=false, ultimoErro=null;
+    for(let tent=0;tent<3&&!gravou;tent++){
+      try{ await db.collection("usuarios").doc(cred.user.uid).set({
+        email:cred.user.email||email, nome: meuNome, usuario: meuUsuario, plano: "gratis",
+        dataNascimento:nascimentoDigitado, maioridade18:nascimentoValidado.maior,
+        criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
+        ultimoAcesso: Date.now()
+      }, {merge:true}); gravou=true; }
+      catch(e){ ultimoErro=e; await new Promise(r=>setTimeout(r,700*(tent+1))); }
+    }
+    if(!gravou) throw ultimoErro||new Error("usuarios-nao-gravou");
     let confirmacaoEnviada = false;
     try{ await cred.user.sendEmailVerification(); confirmacaoEnviada = true; }catch(e2){}
     usuarioAtual = cred.user;
@@ -630,8 +676,13 @@ async function criarContaEmail(destino){
     toast(confirmacaoEnviada
       ? "Conta criada! Confirme o e-mail (veja a caixa de entrada e o spam) para ativar seu perfil, comentar e seguir"
       : "Conta criada! Confirme seu e-mail em Perfil → Configurações para ativar o perfil");
+    if(usuarioDigitado&&meuUsuario!==usuarioDigitado)
+      setTimeout(()=>toast("Esse @ já estava em uso — seu usuário ficou @"+meuUsuario+". Dá pra trocar em Editar perfil"),800);
     entrarApp(); if(destino==="premium") telaAssinar();
-  }catch(e){ erroAuth(e); }
+  }catch(e){
+    if(contaAuthCriada) toast("Sua conta foi criada, mas o cadastro não terminou de salvar. Entra por \"Já tenho conta\" que o Arcus completa sozinho.");
+    else erroAuth(e);
+  }
   finally{ window.__arcusCriandoContaEmail=false;
     loginEmAndamento=false; travarBotoesLogin(false); }
 }
@@ -662,6 +713,33 @@ async function garantirDocGoogleArcus(user,nascimento){
   if(snap.exists){
     const nascExistente=validarDataNascimentoArcus(nascimento);
     const dadosExistentes=snap.data()||{};
+    /* documento parcial (corrida antiga do ultimoAcesso ou
+       cadastro interrompido): completa nome/@/criadoEm no lugar,
+       senao a conta fica "Sem nome" na Gestao pra sempre */
+    const parcial=!dadosExistentes.nome||!dadosExistentes.usuario
+      ||dadosExistentes.usuario==="leitor"||!dadosExistentes.criadoEm;
+    if(parcial){
+      meuNome=dadosExistentes.nome&&dadosExistentes.nome!=="Leitor(a)"
+        ? dadosExistentes.nome : nomeProprioArcus(user.email,user.displayName);
+      meuUsuario=dadosExistentes.usuario&&dadosExistentes.usuario!=="leitor"
+        ? dadosExistentes.usuario
+        : await gerarUsuarioUnicoArcus(user.email,meuNome,user.uid);
+      const completar={nome:meuNome,usuario:meuUsuario,
+        email:user.email||dadosExistentes.email||"",
+        ultimoAcesso:Date.now()};
+      if(!dadosExistentes.criadoEm)
+        completar.criadoEm=firebase.firestore.FieldValue.serverTimestamp();
+      if(nascExistente.ok
+          &&!validarDataNascimentoArcus(dadosExistentes.dataNascimento).ok){
+        completar.dataNascimento=nascimento;
+        completar.maioridade18=nascExistente.maior;
+      }
+      await ref.set(completar,{merge:true});
+      usuarioAtual=user;
+      if(!dadosExistentes.criadoEm) avisarGestaoTelegram("usuarios",user.uid,user);
+      await publicarPerfilPublico();
+      return true;
+    }
     if(nascExistente.ok
         && !validarDataNascimentoArcus(dadosExistentes.dataNascimento).ok)
       await ref.set({dataNascimento:nascimento,
@@ -715,7 +793,7 @@ async function entrarGoogle(destino){
     const provedor=new firebase.auth.GoogleAuthProvider();
     /* navegador embutido (Instagram/TikTok/Facebook): Google
        bloqueia popup e redirect ali -- orienta abrir fora */
-    if(/Instagram|FBAN|FBAV|TikTok|musical_ly|Line\//i.test(navigator.userAgent||"")){
+    if(/Instagram|FBAN|FBAV|TikTok|musical_ly|Line\/|WhatsApp|Telegram|Threads|Barcelona/i.test(navigator.userAgent||"")){
       toast("Pra entrar com Google, abra o Arcus no navegador do celular (menu ⋯ → Abrir no navegador). Aqui dentro o Google bloqueia.");
       return;
     }
@@ -749,6 +827,8 @@ async function entrarGoogle(destino){
        nascimento: senao a conta existe no login mas nao aparece
        na Gestao se a pessoa fechar nessa tela. */
     await garantirDocGoogleArcus(cred.user);
+    await carregarPerfil(cred.user);
+    if(bloqueioConta&&!ehAdminDe(cred.user)){ telaContaBloqueada(); return; }
     if(!ehAdminDe(cred.user)){
       let docGoogle=null;
       try{ const sg=await db.collection("usuarios").doc(cred.user.uid).get({source:"server"});
@@ -761,7 +841,6 @@ async function entrarGoogle(destino){
       }
       aplicarDataNascimentoArcus(docGoogle,cred.user.uid);
     }
-    await carregarPerfil(cred.user);
     entrarApp(); if(destino==="premium") telaAssinar();
   }catch(e){
     if(!e||e.code!=="auth/popup-closed-by-user") erroAuth(e);
@@ -770,8 +849,9 @@ async function entrarGoogle(destino){
 }
 async function entrarAdmin(){
   if(loginEmAndamento) return;
-  const email = document.getElementById("admin-email").value.trim();
+  const email = document.getElementById("admin-email").value.trim().toLowerCase();
   const senha = document.getElementById("admin-senha").value;
+  if(!email||!senha){ toast("Informa e-mail e senha"); return; }
   if(usuarioAtual && usuarioAtual.email && usuarioAtual.email!==email){
     toast("Você já está logado(a) em outra conta. Saia dela antes de entrar como administrador, pra não trocar de conta sem querer.");
     return;
@@ -902,11 +982,9 @@ if(auth) auth.onAuthStateChanged(async u=>{
   if(window.__arcusCriandoContaEmail) return;
   try{ localStorage.setItem("arcus_ultima_conta", u.uid); }catch(e){}
   ehAdmin = ehAdminDe(u);
-  if(db && window.__ultimoAcessoGravado!==u.uid){
-    window.__ultimoAcessoGravado = u.uid;
-    db.collection("usuarios").doc(u.uid)
-      .set({email:u.email || "", ultimoAcesso:Date.now()}, {merge:true}).catch(()=>{});
-  }
+  /* ultimoAcesso so DEPOIS do documento existir (update, nao
+     set): set com merge criava documento parcial sem nome/@
+     quando chegava antes da criacao de verdade */
   /* troca de conta sem reload: nada da anterior fica na tela */
   minhaFoto=""; meuNome="Leitor(a)"; meuUsuario="leitor"; dataNascimentoConta=""; maioridadeConta=false; nascimentoConhecido=false;
   premiumAte=0; premiumOrigem=""; premiumJaAssinou=false; premiumRevogado=false;
@@ -924,7 +1002,10 @@ if(auth) auth.onAuthStateChanged(async u=>{
        conhecido: Premium de cache so com validade futura */
     plano = ehAdmin || (cache.plano==="premium" && (!premiumAte || premiumAte>Date.now()) && cache.premiumConfirmadoEm && Date.now()-cache.premiumConfirmadoEm<24*3600*1000) ? "premium" : "gratis";
     if(cache.bloqueio && !ehAdmin){ bloqueioConta=cache.bloqueio; telaContaBloqueada(); }
-    else if(!dentroDoApp&&(ehAdmin||validarDataNascimentoArcus(cache.dataNascimento).ok)){
+    else if(!dentroDoApp&&navigator.onLine===false
+        &&(ehAdmin||validarDataNascimentoArcus(cache.dataNascimento).ok)){
+      /* cache so entra direto offline: online espera o servidor
+         confirmar bloqueio/plano antes de abrir */
       aplicarDataNascimentoArcus(cache,u.uid); entrarApp(); }
   }
   /* bloqueio ao vivo: se a moderacao bloquear com o app aberto,
@@ -965,7 +1046,17 @@ if(auth) auth.onAuthStateChanged(async u=>{
      na tela de nascimento ou a gravacao do cadastro falhou):
      documento nasce agora, senao ela nunca aparece na Gestao. */
   if(!ehAdmin) await garantirDocGoogleArcus(u).catch(()=>false);
+  /* e-mail confirmado fora do app: recarrega o estado uma vez,
+     senao o perfil publico fica esperando relogar */
+  if(u.emailVerified===false&&!ehAdmin){
+    try{ await u.reload(); if(u.emailVerified) await u.getIdToken(true); }catch(e){}
+  }
   await Promise.race([carregarPerfil(u), new Promise(r=>setTimeout(r,4000))]);
+  if(db && window.__ultimoAcessoGravado!==u.uid){
+    window.__ultimoAcessoGravado = u.uid;
+    db.collection("usuarios").doc(u.uid)
+      .update({ultimoAcesso:Date.now()}).catch(()=>{});
+  }
   if(minhaGeracao!==geracaoAuth) return; /* resultado velho nao pinta */
   if(!usuarioAtual || usuarioAtual.uid!==u.uid) return;
   if(bloqueioConta && !ehAdmin){ telaContaBloqueada(); return; }
@@ -1093,8 +1184,12 @@ async function carregarPerfil(u){
       if(donoLeitor) meuUsuario="leitor";
       else{
         meuUsuario=await gerarUsuarioUnicoArcus(u.email, meuNome, u.uid);
-        await db.collection("usuarios").doc(u.uid)
-          .set({nome:meuNome, usuario:meuUsuario},{merge:true});
+        /* @ novo nasce no perfil publico e usuarios troca na
+           MESMA transacao (publicarPerfilPublico): gravar
+           usuarios.usuario antes tomava permission-denied da
+           regra e travava a entrada inteira */
+        usuarioAtual=u;
+        await publicarPerfilPublico();
       }
     }
     if("foto" in d){ minhaFoto = d.foto || "";
@@ -4040,22 +4135,41 @@ function telaRecuperarSenha(){
 
 async function recuperarSenha(){
   if(loginEmAndamento) return;
+  const emailRec=document.getElementById("rec-email").value.trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRec)){ toast("E-mail inválido, confere aí."); return; }
   loginEmAndamento=true; travarBotoesLogin(true);
-  try{ await auth.sendPasswordResetEmail(document.getElementById("rec-email").value.trim()); }
-  catch(e){ if(e&&e.code==="auth/invalid-email"){ erroAuth(e);
-    loginEmAndamento=false; travarBotoesLogin(false); return; } }
+  try{ await auth.sendPasswordResetEmail(emailRec); }
+  catch(e){
+    /* rede/limite nao e "enviado": avisa de verdade. Conta
+       inexistente continua com a mesma resposta generica. */
+    if(e&&["auth/invalid-email","auth/network-request-failed",
+      "auth/too-many-requests","auth/quota-exceeded"].includes(e.code)){
+      erroAuth(e); loginEmAndamento=false; travarBotoesLogin(false); return; } }
   /* mesma resposta exista ou nao a conta: nao enumera e-mail */
   toast("Se existir conta com esse e-mail, o link foi enviado — confere a caixa de entrada e o spam");
   loginEmAndamento=false; travarBotoesLogin(false);
 }
 async function entrarEmail(){
   if(loginEmAndamento) return;
+  const emailLogin=document.getElementById("login-email").value.trim().toLowerCase();
+  const senhaLogin=document.getElementById("login-senha").value;
+  if(!emailLogin||!senhaLogin){ toast("Informa e-mail e senha"); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailLogin)){ toast("E-mail inválido, confere aí."); return; }
   loginEmAndamento=true; travarBotoesLogin(true);
   try{
     try{ await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); }catch(e){}
-    const c = await auth.signInWithEmailAndPassword(document.getElementById("login-email").value.trim(), document.getElementById("login-senha").value);
+    const c = await auth.signInWithEmailAndPassword(emailLogin, senhaLogin);
     usuarioAtual = c.user;
-    carregarLocal(c.user.uid); await carregarPerfil(c.user); ehAdmin = ehAdminDe(c.user); entrarApp();
+    if(window.__arcusPrepararConta) __arcusPrepararConta(c.user.uid);
+    carregarLocal(c.user.uid);
+    ehAdmin = ehAdminDe(c.user);
+    /* mesma ordem do Google: documento, perfil/bloqueio, data,
+       so depois entra -- conta orfa/sem data nao pisca dentro */
+    if(!ehAdmin) await garantirDocGoogleArcus(c.user).catch(()=>false);
+    await carregarPerfil(c.user);
+    if(bloqueioConta&&!ehAdmin){ telaContaBloqueada(); return; }
+    if(!ehAdmin&&!(await exigirDataNascimentoArcus(c.user,"gratis"))) return;
+    entrarApp();
   }catch(e){ erroAuth(e); }
   finally{ loginEmAndamento=false; travarBotoesLogin(false); }
 }
@@ -4220,6 +4334,8 @@ if(auth){
     const ref=db.collection("usuarios").doc(cred.user.uid);
     if(window.__arcusPrepararConta) __arcusPrepararConta(cred.user.uid);
     const eraNovo=await garantirDocGoogleArcus(cred.user);
+    await carregarPerfil(cred.user);
+    if(bloqueioConta&&!ehAdminDe(cred.user)){ telaContaBloqueada(); return; }
     if(!ehAdminDe(cred.user)){
       let docGoogle=null;
       try{ const sg=await db.collection("usuarios").doc(cred.user.uid).get({source:"server"});
@@ -4232,7 +4348,6 @@ if(auth){
       }
       aplicarDataNascimentoArcus(docGoogle,cred.user.uid);
     }
-    await carregarPerfil(cred.user);
     /* indicacao confirma tambem no redirect (PWA instalado) */
     try{
       if(window.__arcusLimiteTeste && localStorage.getItem("arcus_convite_pendente")){
@@ -6105,8 +6220,40 @@ async function publicarPerfilPublico(){
      vem confirmado). Conta nova de e-mail ainda nao confirmou:
      nao tenta gravar (dava permission-denied e toast de erro
      logo no cadastro); publica sozinha apos confirmar. */
-  if(!ehAdmin && usuarioAtual.emailVerified===false)
+  if(!ehAdmin && usuarioAtual.emailVerified===false){
+    /* reserva o @ ja no cadastro (atual:false, sem foto/bio):
+       sem isto outra conta escolhia o mesmo @ enquanto o
+       e-mail nao confirmava e a Gestao ficava ambigua */
+    const uidReserva=usuarioAtual.uid;
+    let nickReserva=idSeguro(meuUsuario); if(!nickReserva) return false;
+    if(usuarioReservadoArcus(nickReserva)) return false;
+    for(let tent=0;tent<4;tent++){
+      try{
+        await db.runTransaction(async tx=>{
+          const refR=db.collection("perfis").doc(nickReserva);
+          const snapR=await tx.get(refR);
+          const donoR=snapR.exists?(snapR.data()||{}).uid:"";
+          if(donoR&&donoR!==uidReserva) throw new Error("usuario-em-uso");
+          if(!snapR.exists) tx.set(refR,{nome:meuNome||"",usuario:nickReserva,
+            uid:uidReserva,atual:false,atualizadoEm:Date.now()});
+          const refUR=db.collection("usuarios").doc(uidReserva);
+          const snapUR=await tx.get(refUR);
+          if(snapUR.exists&&(snapUR.data()||{}).usuario!==nickReserva)
+            tx.set(refUR,{usuario:nickReserva},{merge:true});
+        });
+        if(meuUsuario!==nickReserva){ meuUsuario=nickReserva;
+          toast("Esse @ já estava em uso — seu usuário ficou @"+nickReserva+". Dá pra trocar em Editar perfil"); }
+        return "aguardando-confirmacao";
+      }catch(e){
+        if(e&&e.message==="usuario-em-uso"&&tent<3){
+          const baseR=nickReserva.replace(/[0-9]+$/,"").slice(0,20)||"leitor";
+          nickReserva=baseR+Math.floor(1000+Math.random()*9000); continue;
+        }
+        return "aguardando-confirmacao";
+      }
+    }
     return "aguardando-confirmacao";
+  }
   const uidPublicar=usuarioAtual.uid;
   let nick=idSeguro(meuUsuario); if(!nick) return false;
   if(window.__arcusContaOficial||window.__souArcusOficial) return false;
@@ -6178,14 +6325,16 @@ async function publicarPerfilPublico(){
         const dono=snap.exists?(snap.data()||{}).uid:"";
         if(dono && dono!==uidPublicar) throw new Error("usuario-em-uso");
         tx.set(ref,dados,{merge:true});
-        if(colidiu){
-          /* so troca usuarios se ele ainda aponta pro @ que colidiu:
-             publicar velho terminando depois de uma troca nova
-             nao reverte o @ novo nem finge colisao */
+        {
+          /* usuarios acompanha o @ publicado na mesma transacao
+             (reparo de documento sem @, colisao, reserva virando
+             perfil). Publicar velho nao reverte troca nova: so
+             mexe se usuarios ainda aponta pro @ original/vazio. */
           const refU=db.collection("usuarios").doc(uidPublicar);
           const snapU=await tx.get(refU);
           const atualU=snapU.exists?(snapU.data()||{}).usuario:"";
-          if(!atualU || atualU===nickOriginal)
+          if(snapU.exists&&atualU!==nick
+              &&(!atualU||atualU==="leitor"||atualU===nickOriginal))
             tx.set(refU,{usuario:nick},{merge:true});
         }
       });
