@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-28 12:45";</script>
+<script>window.ARCUS_VERSAO = "2026-12-28 13:00";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -639,16 +639,18 @@ async function criarContaEmail(destino){
       ? "Data de nascimento no futuro não vale. Confere aí."
       : "Informa uma data de nascimento válida"); return; }
   loginEmAndamento=true; travarBotoesLogin(true);
-  let contaAuthCriada=false;
+  let contaAuthCriada=false, cadastroGravou=false;
   try{
     window.__arcusCriandoContaEmail=true;
+    /* guarda o digitado: se a gravacao falhar e a pessoa entrar
+       por "Ja tenho conta", o reparo completa com nome/@/data
+       dela, nao com padrao Leitor(a) sem data */
+    try{ localStorage.setItem("arcus_cadastro_pendente",JSON.stringify(
+      {email,nome:nomeDigitado,usuario:usuarioDigitado,dataNascimento:nascimentoDigitado})); }catch(e){}
     const cred = await auth.createUserWithEmailAndPassword(email, senha);
     contaAuthCriada=true;
     if(window.__arcusPrepararConta) __arcusPrepararConta(cred.user.uid);
     meuNome = nomeProprioArcus(email, nomeDigitado);
-    /* @ conferido DEPOIS de logar: deslogado a regra barra ler
-       perfis e o cadastro morria com erro de conexao. @ ocupado
-       nao desfaz a conta: gera outro e avisa. */
     meuUsuario = usuarioDigitado;
     if(meuUsuario){
       try{ const dono=(await db.collection("perfis").doc(meuUsuario).get({source:"server"})).data();
@@ -656,32 +658,51 @@ async function criarContaEmail(destino){
       }catch(e){ meuUsuario=""; }
     }
     if(!meuUsuario) meuUsuario=await gerarUsuarioUnicoArcus(email, nomeDigitado, cred.user.uid);
-    let gravou=false, ultimoErro=null;
-    for(let tent=0;tent<3&&!gravou;tent++){
-      try{ await db.collection("usuarios").doc(cred.user.uid).set({
-        email:cred.user.email||email, nome: meuNome, usuario: meuUsuario, plano: "gratis",
-        dataNascimento:nascimentoDigitado, maioridade18:nascimentoValidado.maior,
-        criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
-        ultimoAcesso: Date.now()
-      }, {merge:true}); gravou=true; }
-      catch(e){ ultimoErro=e; await new Promise(r=>setTimeout(r,700*(tent+1))); }
+    /* usuarios + reserva do @ num lote so: ou nasce completo
+       (Gestao lista, @ reservado) ou nao nasce nada parcial.
+       Antes eram gravacoes separadas e qualquer erro depois
+       (perfil, entrar) caia no aviso "cadastro nao salvou"
+       mesmo com o documento ja gravado. */
+    let ultimoErro=null;
+    for(let tent=0;tent<3&&!cadastroGravou;tent++){
+      try{
+        const lote=db.batch();
+        lote.set(db.collection("usuarios").doc(cred.user.uid),{
+          email:cred.user.email||email, nome: meuNome, usuario: meuUsuario, plano: "gratis",
+          dataNascimento:nascimentoDigitado, maioridade18:nascimentoValidado.maior,
+          criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
+          ultimoAcesso: Date.now()
+        },{merge:true});
+        lote.set(db.collection("perfis").doc(meuUsuario),{nome:meuNome,usuario:meuUsuario,
+          uid:cred.user.uid,atual:false,atualizadoEm:Date.now()},{merge:true});
+        await lote.commit(); cadastroGravou=true;
+      }catch(e){ ultimoErro=e;
+        if(e&&e.code==="permission-denied"&&tent===0){
+          /* @ pode ter sido tomado entre conferir e gravar:
+             gera outro e tenta de novo sem desfazer a conta */
+          meuUsuario=await gerarUsuarioUnicoArcus(email,nomeDigitado,cred.user.uid);
+        }
+        await new Promise(r=>setTimeout(r,700*(tent+1))); }
     }
-    if(!gravou) throw ultimoErro||new Error("usuarios-nao-gravou");
+    if(!cadastroGravou) throw ultimoErro||new Error("usuarios-nao-gravou");
+    try{ localStorage.removeItem("arcus_cadastro_pendente"); }catch(e){}
     let confirmacaoEnviada = false;
     try{ await cred.user.sendEmailVerification(); confirmacaoEnviada = true; }catch(e2){}
     usuarioAtual = cred.user;
     avisarGestaoTelegram("usuarios",cred.user.uid,cred.user);
     aplicarDataNascimentoArcus({dataNascimento:nascimentoDigitado},cred.user.uid);
-    const perfilOk = await publicarPerfilPublico();
     toast(confirmacaoEnviada
       ? "Conta criada! Confirme o e-mail (veja a caixa de entrada e o spam) para ativar seu perfil, comentar e seguir"
-      : "Conta criada! Confirme seu e-mail em Perfil → Configurações para ativar o perfil");
+      : "Conta criada! Confirme seu e-mail em Perfil \u2192 Configurações para ativar o perfil");
     if(usuarioDigitado&&meuUsuario!==usuarioDigitado)
-      setTimeout(()=>toast("Esse @ já estava em uso — seu usuário ficou @"+meuUsuario+". Dá pra trocar em Editar perfil"),800);
-    entrarApp(); if(destino==="premium") telaAssinar();
+      setTimeout(()=>toast("Esse @ já estava em uso \u2014 seu usuário ficou @"+meuUsuario+". Dá pra trocar em Editar perfil"),800);
+    try{ entrarApp(); if(destino==="premium") telaAssinar(); }
+    catch(e3){ console.error("entrarApp apos cadastro",e3); }
   }catch(e){
-    if(contaAuthCriada) toast("Sua conta foi criada, mas o cadastro não terminou de salvar. Entra por \"Já tenho conta\" que o Arcus completa sozinho.");
-    else erroAuth(e);
+    console.error("criarContaEmail",e&&e.code,e);
+    if(contaAuthCriada&&!cadastroGravou)
+      toast("Sua conta foi criada, mas o cadastro não terminou de salvar ("+(e&&e.code||"erro")+"). Entra por \"Já tenho conta\" que o Arcus completa sozinho.");
+    else if(!contaAuthCriada) erroAuth(e);
   }
   finally{ window.__arcusCriandoContaEmail=false;
     loginEmAndamento=false; travarBotoesLogin(false); }
@@ -706,6 +727,15 @@ function travarBotoesLogin(travar){
    servidor confirmando que nao existe, e a criacao e em
    transacao (se outra entrada criou no meio, nao sobrescreve). */
 async function garantirDocGoogleArcus(user,nascimento){
+  /* cadastro por e-mail interrompido: completa com o que a
+     pessoa digitou (nome/@/data), guardado no aparelho */
+  try{ const pend=JSON.parse(localStorage.getItem("arcus_cadastro_pendente")||"null");
+    if(pend&&pend.email&&user.email&&pend.email===String(user.email).toLowerCase()){
+      if(pend.nome) meuNome=nomeProprioArcus(user.email,pend.nome);
+      if(pend.usuario&&(!meuUsuario||meuUsuario==="leitor")) meuUsuario=pend.usuario;
+      if(!nascimento&&pend.dataNascimento) nascimento=pend.dataNascimento;
+    } }catch(e){}
+
   const ref=db.collection("usuarios").doc(user.uid);
   let snap;
   try{ snap=await ref.get({source:"server"}); }
