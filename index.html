@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-27 21:05";</script>
+<script>window.ARCUS_VERSAO = "2026-12-27 23:00";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -745,6 +745,10 @@ async function entrarGoogle(destino){
       localStorage.removeItem("arcus_google_destino"); }catch(e){}
     usuarioAtual = cred.user;
     if(window.__arcusPrepararConta) __arcusPrepararConta(cred.user.uid);
+    /* documento nasce JA no primeiro login, antes da tela de
+       nascimento: senao a conta existe no login mas nao aparece
+       na Gestao se a pessoa fechar nessa tela. */
+    await garantirDocGoogleArcus(cred.user);
     if(!ehAdminDe(cred.user)){
       let docGoogle=null;
       try{ const sg=await db.collection("usuarios").doc(cred.user.uid).get({source:"server"});
@@ -757,7 +761,6 @@ async function entrarGoogle(destino){
       }
       aplicarDataNascimentoArcus(docGoogle,cred.user.uid);
     }
-    await garantirDocGoogleArcus(cred.user);
     await carregarPerfil(cred.user);
     entrarApp(); if(destino==="premium") telaAssinar();
   }catch(e){
@@ -958,6 +961,10 @@ if(auth) auth.onAuthStateChanged(async u=>{
     }, ()=>{});
   }
   const antes = plano;
+  /* conta que nasceu no login mas ficou sem documento (fechou
+     na tela de nascimento ou a gravacao do cadastro falhou):
+     documento nasce agora, senao ela nunca aparece na Gestao. */
+  if(!ehAdmin) await garantirDocGoogleArcus(u).catch(()=>false);
   await Promise.race([carregarPerfil(u), new Promise(r=>setTimeout(r,4000))]);
   if(minhaGeracao!==geracaoAuth) return; /* resultado velho nao pinta */
   if(!usuarioAtual || usuarioAtual.uid!==u.uid) return;
@@ -4212,6 +4219,7 @@ if(auth){
     }catch(e){}
     const ref=db.collection("usuarios").doc(cred.user.uid);
     if(window.__arcusPrepararConta) __arcusPrepararConta(cred.user.uid);
+    const eraNovo=await garantirDocGoogleArcus(cred.user);
     if(!ehAdminDe(cred.user)){
       let docGoogle=null;
       try{ const sg=await db.collection("usuarios").doc(cred.user.uid).get({source:"server"});
@@ -4224,7 +4232,6 @@ if(auth){
       }
       aplicarDataNascimentoArcus(docGoogle,cred.user.uid);
     }
-    const eraNovo=await garantirDocGoogleArcus(cred.user);
     await carregarPerfil(cred.user);
     /* indicacao confirma tambem no redirect (PWA instalado) */
     try{
