@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-28 13:00";</script>
+<script>window.ARCUS_VERSAO = "2026-12-28 13:15";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -666,22 +666,38 @@ async function criarContaEmail(destino){
     let ultimoErro=null;
     for(let tent=0;tent<3&&!cadastroGravou;tent++){
       try{
-        const lote=db.batch();
-        lote.set(db.collection("usuarios").doc(cred.user.uid),{
+        /* SEQUENCIAL, nunca lote usuarios+perfis: a regra dos
+           dois documentos juntos estoura o teto de 1000
+           expressoes e o lote inteiro toma permission-denied
+           (provado no teste v96). Um documento por pedido:
+           usuarios primeiro (Gestao lista), reserva depois. */
+        await db.collection("usuarios").doc(cred.user.uid).set({
           email:cred.user.email||email, nome: meuNome, usuario: meuUsuario, plano: "gratis",
           dataNascimento:nascimentoDigitado, maioridade18:nascimentoValidado.maior,
           criadoEm: firebase.firestore.FieldValue.serverTimestamp(),
           ultimoAcesso: Date.now()
         },{merge:true});
-        lote.set(db.collection("perfis").doc(meuUsuario),{nome:meuNome,usuario:meuUsuario,
-          uid:cred.user.uid,atual:false,atualizadoEm:Date.now()},{merge:true});
-        await lote.commit(); cadastroGravou=true;
-      }catch(e){ ultimoErro=e;
-        if(e&&e.code==="permission-denied"&&tent===0){
-          /* @ pode ter sido tomado entre conferir e gravar:
-             gera outro e tenta de novo sem desfazer a conta */
-          meuUsuario=await gerarUsuarioUnicoArcus(email,nomeDigitado,cred.user.uid);
+        cadastroGravou=true;
+        try{
+          await db.collection("perfis").doc(meuUsuario).set({nome:meuNome,usuario:meuUsuario,
+            uid:cred.user.uid,atual:false,atualizadoEm:Date.now()},{merge:true});
+        }catch(eP){
+          /* reserva falhou (@ tomado na corrida): gera outro,
+             zera usuarios.usuario, reserva o novo e aponta.
+             Cadastro ja gravou: nunca avisa "nao salvou". */
+          console.error("reserva @ cadastro",eP&&eP.code,eP);
+          try{
+            const novo=await gerarUsuarioUnicoArcus(email,nomeDigitado,cred.user.uid);
+            await db.collection("usuarios").doc(cred.user.uid)
+              .set({usuario:""},{merge:true});
+            await db.collection("perfis").doc(novo).set({nome:meuNome,usuario:novo,
+              uid:cred.user.uid,atual:false,atualizadoEm:Date.now()},{merge:true});
+            await db.collection("usuarios").doc(cred.user.uid)
+              .set({usuario:novo},{merge:true});
+            meuUsuario=novo;
+          }catch(eP2){ console.error("reserva @ retry",eP2&&eP2.code,eP2); }
         }
+      }catch(e){ ultimoErro=e;
         await new Promise(r=>setTimeout(r,700*(tent+1))); }
     }
     if(!cadastroGravou) throw ultimoErro||new Error("usuarios-nao-gravou");
@@ -6281,23 +6297,26 @@ async function publicarPerfilPublico(){
     if(usuarioReservadoArcus(nickReserva)) return false;
     for(let tent=0;tent<4;tent++){
       try{
-        await db.runTransaction(async tx=>{
-          const refR=db.collection("perfis").doc(nickReserva);
-          const snapR=await tx.get(refR);
-          const donoR=snapR.exists?(snapR.data()||{}).uid:"";
-          if(donoR&&donoR!==uidReserva) throw new Error("usuario-em-uso");
-          if(!snapR.exists) tx.set(refR,{nome:meuNome||"",usuario:nickReserva,
-            uid:uidReserva,atual:false,atualizadoEm:Date.now()});
-          const refUR=db.collection("usuarios").doc(uidReserva);
-          const snapUR=await tx.get(refUR);
-          if(!snapUR.exists)
-            tx.set(refUR,{nome:nomeProprioArcus(usuarioAtual.email,meuNome),usuario:nickReserva,
-              email:usuarioAtual.email||"",plano:"gratis",maioridade18:false,
-              criadoEm:firebase.firestore.FieldValue.serverTimestamp(),
-              ultimoAcesso:Date.now()});
-          else if((snapUR.data()||{}).usuario!==nickReserva)
-            tx.set(refUR,{usuario:nickReserva},{merge:true});
-        });
+        /* sequencial (lote/transacao usuarios+perfis estoura
+           o teto de expressoes da regra): usuarios, reserva,
+           apontar -- um documento por pedido */
+        const refR=db.collection("perfis").doc(nickReserva);
+        const snapR=await refR.get({source:"server"});
+        const donoR=snapR.exists?(snapR.data()||{}).uid:"";
+        if(donoR&&donoR!==uidReserva) throw new Error("usuario-em-uso");
+        const refUR=db.collection("usuarios").doc(uidReserva);
+        const snapUR=await refUR.get({source:"server"});
+        if(!snapUR.exists)
+          await refUR.set({nome:nomeProprioArcus(usuarioAtual.email,meuNome),usuario:nickReserva,
+            email:usuarioAtual.email||"",plano:"gratis",maioridade18:false,
+            criadoEm:firebase.firestore.FieldValue.serverTimestamp(),
+            ultimoAcesso:Date.now()});
+        else if((snapUR.data()||{}).usuario!==nickReserva)
+          await refUR.set({usuario:""},{merge:true});
+        if(!snapR.exists) await refR.set({nome:meuNome||"",usuario:nickReserva,
+          uid:uidReserva,atual:false,atualizadoEm:Date.now()});
+        if(snapUR.exists&&(snapUR.data()||{}).usuario!==nickReserva)
+          await refUR.set({usuario:nickReserva},{merge:true});
         if(meuUsuario!==nickReserva){ meuUsuario=nickReserva;
           toast("Esse @ já estava em uso — seu usuário ficou @"+nickReserva+". Dá pra trocar em Editar perfil"); }
         return "aguardando-confirmacao";
