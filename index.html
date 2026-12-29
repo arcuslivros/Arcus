@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-29 12:21";</script>
+<script>window.ARCUS_VERSAO = "2026-12-29 13:56";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -347,7 +347,9 @@ let premiumAte = 0;
 let ehAdmin = false;
 let dentroDoApp = false;
 /* modo convidada: dentro do app sem conta (usuarioAtual null).
-   Le vitrine/Livros e o capitulo 1; nenhuma escrita no banco. */
+   Le vitrine/Livros e o capitulo 1; a unica escrita e a
+   visualizacao de obra gratis, 1x por dia por aparelho
+   (registrarVisualizacao). */
 let modoConvidada = false;
 let livroRetornoConvidada = null;
 let erroCatalogoConvidada = "";
@@ -4360,9 +4362,25 @@ function voltarEntradaConvidada(){
   if(id && LIVROS.some(l=>l.id===id)){ telaLivro(id); return; }
   irPara("inicio");
 }
+/* contador de convidadas: 1 ping por aparelho/dia (Manaus),
+   marquinha local; reutiliza o id de aparelho das views.
+   Falha nao quebra nada e marca do mesmo jeito. */
+function pingConvidadaContador(){
+  try{
+    const dia=diaManausViewConvidada();
+    const chave="arcus_convidada_contada_"+dia;
+    if(localStorage.getItem(chave)) return;
+    localStorage.setItem(chave,"1");
+    fetch(TELEGRAM_WORKER_URL+"/convidada",{method:"POST",keepalive:true,
+      headers:{"Content-Type":"text/plain"},
+      body:JSON.stringify({aparelhoDia:aparelhoViewConvidada()+"_"+dia})
+    }).catch(function(){});
+  }catch(e){}
+}
 async function entrarConvidada(livroId){
   if(usuarioAtual){ entrarApp(); return; }
   modoConvidada=true;
+  pingConvidadaContador();
   dentroDoApp=true;
   sessaoRestaurada=true;
   plano="gratis"; ehAdmin=false;
@@ -7665,15 +7683,176 @@ telaPerfilAutora = async nick => {
    Autora clicando/lendo a propria obra nao conta: nem clique nem leitura
    da propria conta entram no olhinho. */
 const viewsCacheArcus={};
+/* Visualizacao de convidada (sem conta): so obra gratis, 1x por
+   dia (Manaus) por aparelho. Grava em lote o doc
+   visualizacoes/{id}/convidadas/{aparelhoDia} {quando} junto do
+   total+1 com aparelhoDia no doc pai (vinculo pra regra conferir
+   sem login). NAO entra em emAlta, pagina nem pagamento: e so o
+   olhinho. Obra paga e repeticao no mesmo dia: zero escrita.
+   A regra v13 so deixa logada ler visualizacoes/{id}, entao a
+   convidada mostra o total conhecido +1 localmente (se um dia a
+   leitura abrir, o total real do doc assume). A marquinha local
+   so grava depois que o lote confirma; se o lote falhar (ex.: o
+   doc do aparelho/dia ja existe), grava a marquinha do mesmo
+   jeito pra nao repetir a tentativa hoje e nao quebra a tela. */
+function diaManausViewConvidada(agora){
+  const data = agora ? new Date(agora) : new Date();
+  try{
+    const partes = new Intl.DateTimeFormat("en-CA",
+      {timeZone:"America/Manaus",year:"numeric",month:"2-digit",day:"2-digit"})
+      .formatToParts(data);
+    const p = {};
+    partes.forEach(x=>{ p[x.type]=x.value; });
+    if(p.year && p.month && p.day) return p.year+"-"+p.month+"-"+p.day;
+  }catch(e){}
+  const d = new Date(data.getTime()-4*3600000); /* Manaus = UTC-4 */
+  return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")
+    +"-"+String(d.getUTCDate()).padStart(2,"0");
+}
+let _aparelhoViewMemoria = "";
+function aparelhoViewConvidada(){
+  try{
+    const salvo = localStorage.getItem("arcus_aparelho_view") || "";
+    if(/^[A-Za-z0-9_-]{8,64}$/.test(salvo)) return salvo;
+  }catch(e){}
+  if(_aparelhoViewMemoria) return _aparelhoViewMemoria;
+  let bruto = "";
+  try{
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bruto = [...bytes].map(b=>b.toString(16).padStart(2,"0")).join("");
+  }catch(e){}
+  if(!bruto) bruto = Date.now().toString(36)
+    + Math.random().toString(36).slice(2,12)
+    + Math.random().toString(36).slice(2,12);
+  _aparelhoViewMemoria = "ap_" + bruto.replace(/[^A-Za-z0-9_-]/g,"").slice(0,40);
+  try{ localStorage.setItem("arcus_aparelho_view",_aparelhoViewMemoria); }catch(e){}
+  return _aparelhoViewMemoria;
+}
+const _marquinhasViewMemoria = {};
+function lerMarquinhaViewConvidada(chave){
+  try{
+    const v = localStorage.getItem(chave);
+    if(v !== null && v !== "") return v;
+  }catch(e){}
+  return _marquinhasViewMemoria[chave] || "";
+}
+function gravarMarquinhaViewConvidada(chave,total){
+  const valor = String(Math.max(0,Number(total)||0));
+  _marquinhasViewMemoria[chave] = valor;
+  try{ localStorage.setItem(chave,valor); }catch(e){}
+}
+function numeroViewTexto(texto){
+  const t = String(texto||"").trim().toLowerCase();
+  if(!t || t === "...") return null;
+  const mil = /k$/.test(t);
+  const n = parseFloat(t.replace(/k$/,"").replace(",","."));
+  if(!isFinite(n)) return null;
+  return Math.round(mil ? n*1000 : n);
+}
+function totalConhecidoViewConvidada(id,livro,el,chaveMarquinha){
+  let total = 0;
+  const cache = viewsCacheArcus[id];
+  if(cache) total = Math.max(total,Number(cache.total)||0);
+  if(livro) total = Math.max(total,Number(livro.views)||0);
+  if(el){
+    const naTela = numeroViewTexto(el.textContent);
+    if(naTela !== null) total = Math.max(total,naTela);
+  }
+  try{
+    total = Math.max(total,
+      Number(localStorage.getItem("arcus_view_convidada_total_"+id))||0);
+  }catch(e){}
+  if(chaveMarquinha)
+    total = Math.max(total,Number(lerMarquinhaViewConvidada(chaveMarquinha))||0);
+  return total;
+}
+function pintarViewConvidada(id,total){
+  total = Math.max(0,Number(total)||0);
+  viewsCacheArcus[id] = {em:Date.now(),total:total};
+  try{
+    const guardado = Number(
+      localStorage.getItem("arcus_view_convidada_total_"+id))||0;
+    if(total > guardado)
+      localStorage.setItem("arcus_view_convidada_total_"+id,String(total));
+  }catch(e){}
+  const pintarSeMenor = () => {
+    const el = document.getElementById("views-obra");
+    if(!el || String(livroAberto) !== String(id)) return;
+    const naTela = numeroViewTexto(el.textContent);
+    if(naTela === null || naTela < total) el.textContent = formatarK(total);
+  };
+  const el = document.getElementById("views-obra");
+  if(el && String(livroAberto) === String(id))
+    el.textContent = formatarK(total);
+  /* camadas antigas da tela da obra repintam o olhinho depois
+     com o numero que elas buscaram (pra convidada, a leitura e
+     negada e elas pintam 0/cache): repinta por cima so se o que
+     estiver na tela for menor/desconhecido, nunca rebaixa um
+     total real maior que apareca depois */
+  [400,1300,2600].forEach(ms=>setTimeout(pintarSeMenor,ms));
+}
+const _viewConvidadaEmVoo = {};
 async function registrarVisualizacao(id){
+  const livro = (typeof LIVROS!=="undefined"?LIVROS:[]).find(x=>String(x.id)===String(id));
+  const convidada = typeof ehConvidada==="function" && ehConvidada();
+  const dia = convidada ? diaManausViewConvidada() : "";
+  const chaveMarquinha = convidada
+    ? "arcus_view_convidada_"+id+"_"+dia : "";
+  const precisaContarConvidada = !!(convidada && livro
+    && livro.area==="gratis"
+    && !lerMarquinhaViewConvidada(chaveMarquinha));
   const cacheViews=viewsCacheArcus[id];
-  if(cacheViews&&Date.now()-cacheViews.em<60000){
+  if(!precisaContarConvidada && cacheViews&&Date.now()-cacheViews.em<60000){
     const el0=document.getElementById("views-obra");
     if(el0&&livroAberto===id) el0.textContent=formatarK(cacheViews.total);
     return;
   }
   const el = document.getElementById("views-obra");
-  const livro = (typeof LIVROS!=="undefined"?LIVROS:[]).find(x=>String(x.id)===String(id));
+  if(convidada){
+    const conhecido = totalConhecidoViewConvidada(id,livro,el,chaveMarquinha);
+    if(!precisaContarConvidada){
+      /* obra paga, obra fora do catalogo ou ja contou hoje:
+         zero escrita, so mostra o total conhecido sem zerar */
+      if(conhecido>0) pintarViewConvidada(id,conhecido);
+      return;
+    }
+    if(!db || typeof firebase==="undefined"){
+      /* sem banco nao houve tentativa: sem marquinha, a proxima
+         abertura tenta de novo */
+      if(conhecido>0) pintarViewConvidada(id,conhecido);
+      return;
+    }
+    if(_viewConvidadaEmVoo[chaveMarquinha]) return;
+    _viewConvidadaEmVoo[chaveMarquinha] = true;
+    try{
+      const aparelhoDia = aparelhoViewConvidada()+"_"+dia;
+      const ref = db.collection("visualizacoes").doc(String(id));
+      const lote = db.batch();
+      lote.set(ref.collection("convidadas").doc(aparelhoDia),
+        {quando:firebase.firestore.FieldValue.serverTimestamp()});
+      lote.set(ref,{total:firebase.firestore.FieldValue.increment(1),
+        aparelhoDia:aparelhoDia},{merge:true});
+      await lote.commit();
+      gravarMarquinhaViewConvidada(chaveMarquinha,conhecido+1);
+      let total = conhecido+1;
+      try{
+        const d = (await ref.get()).data()||{};
+        if(isFinite(Number(d.total)))
+          total = Math.max(total,Number(d.total));
+      }catch(e2){ /* regra v13 nega a leitura pra convidada:
+                     fica o conhecido+1 local, sem erro na tela */ }
+      pintarViewConvidada(id,total);
+    }catch(e){
+      /* doc do aparelho/dia ja existe ou o lote falhou: marca
+         pra nao repetir hoje e nao quebra a tela */
+      gravarMarquinhaViewConvidada(chaveMarquinha,conhecido);
+      if(conhecido>0) pintarViewConvidada(id,conhecido);
+    }finally{
+      delete _viewConvidadaEmVoo[chaveMarquinha];
+    }
+    return;
+  }
   const minhaObra = !!(usuarioAtual
     && (((typeof OBRAS!=="undefined"?OBRAS:[]).some(x=>String(x.id)===String(id)))
         || (livro && !livro.catalogo
