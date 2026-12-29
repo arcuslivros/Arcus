@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-28 13:15";</script>
+<script>window.ARCUS_VERSAO = "2026-12-29 12:21";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -346,6 +346,12 @@ let plano = "gratis";
 let premiumAte = 0;
 let ehAdmin = false;
 let dentroDoApp = false;
+/* modo convidada: dentro do app sem conta (usuarioAtual null).
+   Le vitrine/Livros e o capitulo 1; nenhuma escrita no banco. */
+let modoConvidada = false;
+let livroRetornoConvidada = null;
+let erroCatalogoConvidada = "";
+function ehConvidada(){ return modoConvidada && !usuarioAtual; }
 /* ===== FIREBASE ARCUS ===== */
 let auth=null, db=null;
 try{
@@ -444,6 +450,11 @@ async function reenviarConfirmacaoEmail(){
   }catch(e){ toast("Não consegui reenviar agora. Tenta de novo em alguns minutos"); }
 }
 function exigirContaConfirmada(acao){
+  if(ehConvidada()){
+    pedirContaConvidada("Crie uma conta grátis para "
+      + String(acao||"continuar").replace("criar obra","criar sua obra"),
+      "Como convidada você lê o primeiro capítulo. Com a conta grátis, você continua lendo e usa o Arcus inteiro.");
+    return false; }
   if(window.__arcusOfflineFantasma){
     toast("Você está offline — isso volta a funcionar quando a conexão voltar");
     return false; }
@@ -598,6 +609,7 @@ async function exigirDataNascimentoArcus(user,destino){
   return false;
 }
 async function podeConteudo18Arcus(acao){
+  if(ehConvidada()) return true; /* convidada le cap.1 de qualquer obra */
   if(ehAdmin) return true;
   if(!usuarioAtual){ toast("Entre na conta primeiro"); return false; }
   if(!nascimentoConhecido){
@@ -1019,7 +1031,7 @@ if(auth) auth.onAuthStateChanged(async u=>{
       clearTimeout(timerLoginBoot);
       timerLoginBoot=setTimeout(()=>{
         if(!usuarioAtual && !dentroDoApp){
-          sessaoRestaurada = true; telaLogin();
+          sessaoRestaurada = true; telaEntradaInicial();
         }
       }, Math.max(0,15000-(Date.now()-bootAuthEm)));
       return;
@@ -1029,16 +1041,18 @@ if(auth) auth.onAuthStateChanged(async u=>{
     if(dentroDoApp && !window.__arcusSaindo && temSessaoSalvaArcus()){
       clearTimeout(timerLoginBoot);
       timerLoginBoot=setTimeout(()=>{
-        if(!usuarioAtual && dentroDoApp && !window.__arcusSaindo){
-          dentroDoApp=false; sessaoRestaurada=true; telaLogin();
+        if(!usuarioAtual && dentroDoApp && !window.__arcusSaindo && !ehConvidada()){
+          dentroDoApp=false; sessaoRestaurada=true; telaEntradaInicial();
         }
       },15000);
       return;
     }
-    if(dentroDoApp || !sessaoRestaurada){ dentroDoApp = false; sessaoRestaurada = true; telaLogin(); }
+    if(ehConvidada()) return; /* convidada ja esta dentro, sem conta */
+    if(dentroDoApp || !sessaoRestaurada){ dentroDoApp = false; sessaoRestaurada = true; telaEntradaInicial(); }
     return;
   }
   sessaoRestaurada = true;
+  modoConvidada = false; /* sessao real manda: convidada acabou */
   clearTimeout(timerLoginBoot);
   /* cadastro por e-mail em andamento: quem conduz e
      criarContaEmail (grava usuarios+data e entra). Rodar o
@@ -1149,6 +1163,7 @@ function gravarPrefArcus(nome,valor){
   }catch(e){}
 }
 function mostrarConteudo18(){
+  if(ehConvidada()) return true; /* convidada ve tudo (decisao 29/12) */
   if(!prefArcus("mostrar18",false)) return false;
   if(typeof ehAdmin!=="undefined"&&ehAdmin) return true;
   try{ return !!(usuarioAtual&&maioridadeConta
@@ -1505,6 +1520,14 @@ function marcarAba(nome){
 }
 function irPara(nome){
   if(!dentroDoApp){ telaLogin(); return; }
+  if(ehConvidada() && ["estante","estudio","perfil"].includes(nome)){
+    aba = nome;
+    marcarAba(nome);
+    document.getElementById("topo").style.display = "none";
+    telaAvisoConvidada(nome);
+    try{ history.pushState({aba:nome},""); }catch(e){}
+    return;
+  }
   aba = nome;
   try{ localStorage.setItem("arcus_aba", nome); sessionStorage.removeItem("arcus_livro"); }catch(e){}
   marcarAba(nome);
@@ -1681,7 +1704,15 @@ function telaInicio(){
   ), filtroInicio.ordem);
   if(filtroInicio.ordem==="alta") buscarEmAlta();
   mostrar(`
-    ${htmlAvisoPremiumInicio() || (plano==="premium" ? "" : `
+    ${ehConvidada() ? `
+    <div class="destaque" style="padding:14px 18px;display:flex;align-items:center;gap:14px">
+      <div style="flex:1;min-width:0">
+        <small>Você está como convidada</small>
+        <h3 style="font-size:18px;margin:4px 0 2px">Crie sua conta grátis e continue lendo</h3>
+        <p style="margin:0;font-size:13px">Como convidada você lê o primeiro capítulo de cada livro.</p>
+      </div>
+      <button class="btn branco" style="flex:0 0 auto" onclick="telaConta('gratis')">Criar conta grátis</button>
+    </div>` : htmlAvisoPremiumInicio() || (plano==="premium" ? "" : `
     <div class="destaque" style="padding:14px 18px;display:flex;align-items:center;gap:14px">
       <div style="flex:1;min-width:0">
         <small>Arcus Premium · R$10/mês</small>
@@ -1704,7 +1735,7 @@ function telaInicio(){
           <div class="titulo">${escTextoArcus(l.titulo)}</div>
           <div class="autora">${escTextoArcus(l.autora)}</div><div class="genero-livro">${escTextoArcus(l.genero)}</div>
         </button>`).join("")
-      : `<p class="muted" style="grid-column:1/-1">${filtroInicio.ordem==="seguindo" ? "Nenhum livro de quem você segue com esse filtro ainda." : "Nenhum livro com esse filtro. Tenta afrouxar um pouco."}</p>`}
+      : `<p class="muted" style="grid-column:1/-1">${ehConvidada() && erroCatalogoConvidada ? erroCatalogoConvidada : filtroInicio.ordem==="seguindo" ? "Nenhum livro de quem você segue com esse filtro ainda." : "Nenhum livro com esse filtro. Tenta afrouxar um pouco."}</p>`}
     </div>
   `);
 }
@@ -1757,7 +1788,9 @@ function telaBusca(){
 function telaLivro(id){
   document.getElementById("topo").style.display = "none";
   const l = LIVROS.find(x=>x.id===id);
-  if(l && !visivel18Arcus(l)){ toast("Conteúdo +18 está escondido nas suas Configurações"); irPara("inicio"); return; }
+  if(!l){ toast("Não achei esse livro no Arcus"); irPara("inicio"); return; }
+  if(!visivel18Arcus(l)){
+    toast("Conteúdo +18 está escondido nas suas Configurações"); irPara("inicio"); return; }
   mostrar(`
     <button class="voltar" onclick="irPara(aba)">← Voltar</button>
     <div class="detalhe-topo">
@@ -1775,7 +1808,7 @@ function telaLivro(id){
     </div>
     <p class="sinopse">${l.sinopse}</p>
     <div style="display:flex;gap:10px">
-      <button class="btn" style="flex:1" onclick="telaLeitor(${Number(l.id)||0})">${l.area==="gratis"||plano==="premium" ? "Ler" : "Ler capítulo 1 grátis"}</button>
+      <button class="btn" style="flex:1" onclick="telaLeitor(${Number(l.id)||0})">${!ehConvidada()&&(l.area==="gratis"||plano==="premium") ? "Ler" : "Ler capítulo 1 grátis"}</button>
     </div>
     <div class="barra-social">
       <button class="acao-social" id="btn-curtir" onclick="curtirLivro(this)">
@@ -1798,7 +1831,7 @@ function telaLivro(id){
     <h2>Comentários</h2>
     <div id="comentarios-reais"></div>
     <div class="campo" style="margin-top:16px">
-      <input id="comentario-livro" placeholder="Escreva um comentário e aperte Enter..." onkeydown="if(event.key==='Enter'){event.preventDefault();if(!event.repeat)comentarNoLivro(this)}">
+      <input id="comentario-livro" placeholder="${ehConvidada() ? "Crie uma conta grátis para comentar" : "Escreva um comentário e aperte Enter..."}" onkeydown="if(event.key==='Enter'){event.preventDefault();if(!event.repeat)comentarNoLivro(this)}">
     </div>
     <button class="btn sec" style="width:100%;margin-top:8px;color:#fca5a5" onclick="telaDenuncia(${Number(l.id)||0})">Denunciar esta obra</button>
   `);
@@ -1980,6 +2013,8 @@ function telaDenuncia(id){
     toast("Você não pode denunciar a sua própria obra");
     telaLivro(Number(l.id)||0); return;
   }
+  if(ehConvidada()){ pedirContaConvidada("Crie uma conta grátis para denunciar",
+    "A denúncia vai pra moderação com a sua conta, pra gente conseguir te responder.", l.id); return; }
   if(typeof exigirContaConfirmada==="function" && !exigirContaConfirmada("denunciar")){
     telaLivro(Number(l.id)||0); return;
   }
@@ -2126,7 +2161,7 @@ function telaLeitor(id){
   /* obra propria nao entra na estante nem conta pagina no perfil */
   const ehPropria = livroAtual && usuarioAtual && livroAtual.autorUid
     && livroAtual.autorUid===usuarioAtual.uid;
-  if(!ehPropria && !estanteIds.includes(id)) estanteIds.push(id);
+  if(!ehConvidada() && !ehPropria && !estanteIds.includes(id)) estanteIds.push(id);
   paginaAtual = 0;
   capituloAtual = 1;
   document.getElementById("topo").style.display = "none";
@@ -2201,8 +2236,8 @@ function desenharPagina(){
   const pg = paginas[paginaAtual];
   setTimeout(salvarLocal,0);
   const ultima = paginaAtual === paginas.length-1;
-  const gratis = l.area === "gratis" || plano === "premium" || ehAdmin
-    || (usuarioAtual && l.autorUid && l.autorUid===usuarioAtual.uid);
+  const gratis = !ehConvidada() && (l.area === "gratis" || plano === "premium" || ehAdmin
+    || (usuarioAtual && l.autorUid && l.autorUid===usuarioAtual.uid));
   mostrar(`
     <div id="leitor-tela" class="${telaCheiaLeitor ? "cheia" : ""}">
     <button class="btn-minimizar" onclick="alternarTelaCheia()">Minimizar</button>
@@ -2244,7 +2279,13 @@ function desenharPagina(){
     ${ultima && gratis && capituloAtual >= (l.total||5) ? `
     <div class="paywall"><h3>Fim da história</h3><p>Você chegou ao fim do que foi publicado. Tem muito mais esperando por você no Arcus.</p>
     <button class="btn branco" style="margin-top:12px" onclick="irPara('inicio')">Descobrir outros livros</button></div>` : ""}
-    ${ultima && !gratis ? `
+    ${ultima && !gratis && ehConvidada() ? `
+    <div class="paywall">
+      <h3>Crie sua conta grátis e continue lendo</h3>
+      <p>Você leu o primeiro capítulo como convidada. Com a conta grátis, você continua esta história e guarda seu progresso.</p>
+      <button class="btn branco" style="margin-top:12px" onclick="pedirContaConvidada('Crie sua conta grátis e continue lendo','Com a conta grátis, você continua esta história e guarda seu progresso.',${Number(l.id)||0})">Criar conta grátis</button>
+    </div>` : ""}
+    ${ultima && !gratis && !ehConvidada() ? `
     <div class="paywall">
       <h3>O capítulo 2 te espera</h3>
       <p>Você leu o primeiro capítulo de graça. Assinando o Arcus, você lê este livro inteiro e todos os outros do catálogo.</p>
@@ -2300,8 +2341,8 @@ function desenharPagina(){
 }
 async function garantirCapituloLeitor(l,cap){
   if(!l||!l.nuvem||l.textos[cap]) return true;
-  const podeTudo=l.area==="gratis"||plano==="premium"||ehAdmin
-    ||(usuarioAtual&&l.autorUid===usuarioAtual.uid);
+  const podeTudo=!ehConvidada()&&(l.area==="gratis"||plano==="premium"||ehAdmin
+    ||(usuarioAtual&&l.autorUid===usuarioAtual.uid));
   if(!podeTudo&&cap>1) return false;
   try{
     const c=await capRef(l.id,cap).get();
@@ -2353,8 +2394,8 @@ async function virarPaginaInterna(dir){
   }
   const total = paginasDoCapitulo(livroAtual, capituloAtual).length;
   if(destino >= total){
-    const acessoTotal = livroAtual.area === "gratis" || plano === "premium" || ehAdmin
-      || (usuarioAtual && livroAtual.autorUid && livroAtual.autorUid===usuarioAtual.uid);
+    const acessoTotal = !ehConvidada() && (livroAtual.area === "gratis" || plano === "premium" || ehAdmin
+      || (usuarioAtual && livroAtual.autorUid && livroAtual.autorUid===usuarioAtual.uid));
     if(acessoTotal && capituloAtual < (livroAtual.total||5)){
       const alvo=capituloAtual+1;
       if(!(await garantirCapituloLeitor(ctxVirada.livro,alvo))){
@@ -2363,6 +2404,9 @@ async function virarPaginaInterna(dir){
       capituloAtual=alvo; paginaAtual = 0; desenharPagina();
     }
     else if(acessoTotal){ toast("Você chegou ao fim deste conto"); }
+    else if(ehConvidada()) pedirContaConvidada("Crie sua conta grátis e continue lendo",
+      "Você leu o primeiro capítulo como convidada. Com a conta grátis, você continua esta história e guarda seu progresso.",
+      livroAtual && livroAtual.id);
     else toast("Assine para continuar no capítulo 2");
     return;
   }
@@ -2381,7 +2425,10 @@ let PIX_NICOLY = "1775b3f4-4cbb-4575-ad36-e1edd6aba6f7";
 let PIX_NICOLY_QR = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAhIAAAISAQAAAACxRhsSAAAECUlEQVR42u2dXaqkQAyFw7iAWlJv3SW5AKGmtSrJKWcYBi7El8+HprW954Ickpz8af3Hx25ggAEGGGBcGIfN49NP+17Z+vf7dv1m8h/sc8Tpcd9yH9d9v+znBxhg/PO4WTeZ+OWpXJuM/Z7u7SJw64PA4+PjjIWnYFTxdFLviNObky3Ma562Pgl83fz9gKdg1PP0sqx3GDA4eU4mjhAhTm/LCk/BeJOnw2K2m5qn3jit7QxS4SkYr8Wng6enqQGNH27aDnaOYJb4FIxSnqbFnEb1fz7Q+2DU8jSPlYRhNt3Hh/K3bclt8UzBKItPnZjz26mnU+/3JSXgfwFPwajy+xmV3lI/E1HDsw9Fdd8iej9EF88UjKr4tLlIykzqEP3HtKee55/WNiMFeApGnd73AtTMPLm2msXTY+WuBwTEp2DU+v3+lEtJR6+RioQ6MpjFnoJRaE9vs6kVfLMsjz77UPZHGZVnCkYBT8OUTqXkfv9zhNRfaCuKivgUjFqehirS0FRbUGbXX+tavIKnYFTyNF25pPN7V/Mq2ahITsFTMAp5unJyrfTvYlmXwr/EtjxTMMp01BYp/j+apaWgOlqpvZtq/ApPwSjz+7bOmPQzuvi9PDUSUS0nVsifglEfn84aaSoqi57UpG3Gp0JbeApGUXw6M/nmnJyZ/LCn16Gd/T1y//AUjKr41KS0L8mpGOubNtabUfxmdBQYxX5fRqMiTfps7oum/qUPAJ6CUej3MxY1T5PmBJTHohoBMB8Fxit+P9NPzkRrp7Sb5Ji02lP0PhhlPM1pJ9OMfzacmpensqXKLPem8EzBqIlPc+RJe/hyYH+NT/MDvQ9GqY6KTH4mR7WgL6mrpf+P+BSMUnuapX25lhZzGeEjfwrGezzVFH+29GW1SsNVWfKDPQWjkqfu1Me13RtOF9H/F0OLjgKjUO+7UjJNjs5fTdL+3kXtUp+8FBh1PLVlyjkVVdfeFJmG3i2UP34fjDK/f0otX5tRnjoqKlPLqB88BaPKng4vrsMn2RPtpyZbpYLF8BSMenvqc6QZgeYqFB1IMd3cB0/BqOKp+3gn654EjuFoWXgqxhcdBUYxT32TxCm7ezN1utT3eY8EGK/4/WEYLSJVi/jU39Djyl+HTuEpGLU6SlaZ5wifLWtOc3pPaAtPwSizp7lP2mQJanafyDT0o/+U+j4YpfY0zKbOkZpZ9vjrhPSxLW0pPFMwKni6LW+G9DDg+b6T4e2b7qGibgpGKU/N1lfsra+RXLKrxKdgvM7TZUGf5PnXQmlnLhqMt3ma6yRyVV/2pEbaX4dUeKZglManucq8ZQ5q64+3RqGjwHhX7+eyCZ9BlXUSUajKZL8xbwpGGU9/euxggAEGGGD0/TfeemGLcEguLQAAAABJRU5ErkJggg==";
 let anexoSuporte = {premium:null, denuncia:null, bug:null, sugestao:null, "conta-bloqueada":null};
 let enviandoSuporte = false;
-function telaAssinar(){ desenharSuporte("premium"); }
+function telaAssinar(){
+  if(ehConvidada()){ pedirContaConvidada("Crie uma conta grátis para assinar o Premium",
+    "O Premium fica dentro da sua conta. Cria a conta grátis primeiro, depois assina por aqui."); return; }
+  desenharSuporte("premium"); }
 function telaSuporte(secao){ desenharSuporte(secao || ""); }
 function itemSuporte(secao, titulo, detalhe, idDetalhe){
   return `<button class="item" style="width:100%;text-align:left" onclick="telaSuporte('${secao}')">
@@ -2852,8 +2899,9 @@ function telaGratis(){
       <button class="btn ${livrosFiltro==="gratis"?"":"sec"}" style="flex:1" onclick="livrosFiltro='gratis';telaGratis()">Grátis</button>
       <button class="btn ${livrosFiltro==="paga"?"":"sec"}" style="flex:1" onclick="livrosFiltro='paga';telaGratis()">Premium</button>
     </div>
-    ${livrosFiltro==="gratis" && plano!=="premium" ? `<p class="muted" style="line-height:1.55;font-size:14.5px">Sem assinar, você já lê os <b>livros grátis</b> e o <b>1º capítulo dos Premium</b>.</p>` : ""}
-    <div class="lista">${lista.length ? lista.map(l=>itemLivro(l,(l.area==="gratis"?"Grátis":seloObra(l.area))+" · "+(l.total||l.capitulos||0)+" capítulos")).join("") : '<p class="muted">Nenhum livro com esse filtro aqui ainda.</p>'}</div>
+    ${ehConvidada() ? `<p class="muted" style="line-height:1.55;font-size:14.5px">Como convidada, você lê o <b>1º capítulo de cada livro</b>. Crie sua conta grátis para continuar lendo.</p>`
+      : livrosFiltro==="gratis" && plano!=="premium" ? `<p class="muted" style="line-height:1.55;font-size:14.5px">Sem assinar, você já lê os <b>livros grátis</b> e o <b>1º capítulo dos Premium</b>.</p>` : ""}
+    <div class="lista">${lista.length ? lista.map(l=>itemLivro(l,(l.area==="gratis"?"Grátis":seloObra(l.area))+" · "+(l.total||l.capitulos||0)+" capítulos")).join("") : '<p class="muted">'+(ehConvidada()&&erroCatalogoConvidada?erroCatalogoConvidada:"Nenhum livro com esse filtro aqui ainda.")+'</p>'}</div>
   `);
 }
 
@@ -4242,8 +4290,133 @@ async function entrarEmail(){
   finally{ loginEmAndamento=false; travarBotoesLogin(false); }
 }
 const LOGO_GOOGLE = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" style="flex:none"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg>';
+
+/* ===== modo convidada + entrada sem Premium (funil novo) ===== */
+function tirarSplashConvidada(){
+  const sp=document.getElementById("splash-arcus"); if(sp) sp.remove();
+}
+function guardarLivroRetornoConvidada(id){
+  const n=Number(id)||0;
+  if(!n) return;
+  livroRetornoConvidada=n;
+  try{ localStorage.setItem("arcus_convidada_livro",
+    JSON.stringify({id:n,em:Date.now()})); }catch(e){}
+}
+function pedirContaConvidada(titulo, detalhe, livroId){
+  if(!ehConvidada()) return;
+  guardarLivroRetornoConvidada(livroId
+    || (typeof livroAberto!=="undefined" ? livroAberto : null)
+    || (livroAtual && livroAtual.id));
+  const antigo=document.getElementById("convidada-modal");
+  if(antigo) antigo.remove();
+  const fundo=document.createElement("div");
+  fundo.id="convidada-modal";
+  fundo.style.cssText="position:fixed;inset:0;z-index:1000;background:rgba(10,5,24,.88);display:flex;align-items:center;justify-content:center;padding:18px";
+  fundo.innerHTML='<div class="card" style="width:100%;max-width:420px;text-align:center">'
+    +'<h3 style="margin:0 0 10px;font-size:22px"></h3>'
+    +'<p class="muted" style="line-height:1.6;margin:0 0 18px"></p>'
+    +'<button class="btn" id="convidada-criar" style="width:100%">Criar conta grátis</button>'
+    +'<button class="btn sec" id="convidada-google" style="width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:10px">'
+    + LOGO_GOOGLE + ' Continuar com Google</button>'
+    +'<button class="btn sec" id="convidada-entrar" style="width:100%;margin-top:10px">Já tenho conta</button>'
+    +'<button id="convidada-continuar" style="width:100%;margin-top:14px;background:none;border:none;color:var(--muted);font-size:13px;font-weight:700;opacity:.85">Continuar como convidada</button>'
+    +'</div>';
+  fundo.querySelector("h3").textContent=titulo||"Crie sua conta grátis e continue lendo";
+  fundo.querySelector("p").textContent=detalhe
+    ||"Como convidada você lê o primeiro capítulo. Com a conta grátis, você continua lendo e usa o Arcus inteiro.";
+  document.body.appendChild(fundo);
+  const fechar=()=>fundo.remove();
+  fundo.addEventListener("click",e=>{ if(e.target===fundo) fechar(); });
+  fundo.querySelector("#convidada-criar").addEventListener("click",()=>{ fechar(); telaConta("gratis"); });
+  fundo.querySelector("#convidada-google").addEventListener("click",()=>{ fechar(); entrarGoogle("gratis"); });
+  fundo.querySelector("#convidada-entrar").addEventListener("click",()=>{ fechar(); telaEntrar(); });
+  fundo.querySelector("#convidada-continuar").addEventListener("click",fechar);
+}
+function telaAvisoConvidada(nome){
+  const textos={
+    estante:["Minha estante","Crie uma conta grátis para guardar livros na sua estante",
+      "Com a conta, todo livro que você começa fica guardado aqui, com seu progresso, mesmo trocando de celular."],
+    estudio:["Estúdio","Crie uma conta grátis para publicar no Estúdio",
+      "Publicar é grátis: com a conta, você cria suas obras, escreve os capítulos e divulga suas histórias no Arcus."],
+    perfil:["Perfil","Crie uma conta grátis para ter o seu perfil",
+      "Com a conta, você tem seu nome, seu @, suas leitoras e tudo o que você publica e lê fica guardado pra você."]
+  };
+  const t=textos[nome]||textos.perfil;
+  mostrar(`
+    <h2 style="margin-top:24px">${t[0]}</h2>
+    <div class="card" style="text-align:center;padding:30px 22px;margin-top:16px">
+      <h3 style="margin:0 0 10px;font-size:21px;line-height:1.35">${t[1]}</h3>
+      <p class="muted" style="line-height:1.6;margin:0 0 18px">${t[2]}</p>
+      <button class="btn" style="width:100%" onclick="telaConta('gratis')">Criar conta grátis</button>
+      <button class="btn sec" style="width:100%;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="entrarGoogle('gratis')">${LOGO_GOOGLE} Continuar com Google</button>
+      <button class="btn sec" style="width:100%;margin-top:10px" onclick="telaEntrar()">Já tenho conta</button>
+      <button style="width:100%;margin-top:14px;background:none;border:none;color:var(--muted);font-size:13px;font-weight:700;opacity:.85" onclick="irPara('inicio')">Continuar como convidada</button>
+    </div>`);
+}
+function voltarEntradaConvidada(){
+  if(!ehConvidada()){ telaLogin(); return; }
+  document.getElementById("nav").style.display="";
+  const id=livroRetornoConvidada;
+  if(id && LIVROS.some(l=>l.id===id)){ telaLivro(id); return; }
+  irPara("inicio");
+}
+async function entrarConvidada(livroId){
+  if(usuarioAtual){ entrarApp(); return; }
+  modoConvidada=true;
+  dentroDoApp=true;
+  sessaoRestaurada=true;
+  plano="gratis"; ehAdmin=false;
+  tirarSplashConvidada();
+  document.getElementById("nav").style.display="";
+  aba="inicio"; marcarAba("inicio");
+  document.getElementById("topo").style.display="";
+  mostrar('<div class="girando"></div>');
+  try{ await carregarObras(); }catch(e){}
+  if(usuarioAtual) return; /* sessao real chegou no meio: ela manda */
+  irPara("inicio");
+  const id=Number(livroId)||0;
+  if(id){
+    const l=LIVROS.find(x=>x.id===id);
+    if(l) telaLivro(id);
+    else if(!erroCatalogoConvidada)
+      toast("Não achei esse livro no Arcus — dá uma olhada na vitrine");
+  }
+  if(erroCatalogoConvidada) toast(erroCatalogoConvidada);
+}
+function telaEntradaInicial(){
+  if(usuarioAtual) return;
+  let params=null;
+  try{ params=new URLSearchParams(location.search); }catch(e){}
+  if(params && params.get("convidada")==="1"){
+    entrarConvidada(Number(params.get("livro"))||null); return; }
+  if(params && params.get("criar")==="1"){
+    sessaoRestaurada=true; tirarSplashConvidada(); telaConta("gratis"); return; }
+  telaLogin();
+}
+function abrirLivroRetornoConvidada(){
+  let id=livroRetornoConvidada;
+  if(!id){
+    try{ const salvo=JSON.parse(localStorage.getItem("arcus_convidada_livro")||"null");
+      if(salvo && salvo.id && Date.now()-(Number(salvo.em)||0)<24*3600*1000)
+        id=Number(salvo.id)||null;
+    }catch(e){}
+  }
+  if(!id || !usuarioAtual) return;
+  let tentativas=0;
+  const tentar=()=>{
+    if(!usuarioAtual || !dentroDoApp) return;
+    if(LIVROS.some(l=>l.id===id)){
+      livroRetornoConvidada=null;
+      try{ localStorage.removeItem("arcus_convidada_livro"); }catch(e){}
+      telaLivro(id); return;
+    }
+    if(++tentativas<20) setTimeout(tentar,250);
+  };
+  setTimeout(tentar,60);
+}
+
 function telaEntrar(){
-  mostrar(`<button class="voltar" onclick="telaLogin()">← Voltar</button>
+  mostrar(`<button class="voltar" onclick="voltarEntradaConvidada()">← Voltar</button>
     <h2>Entrar</h2>
     <div class="card">
       <div class="campo"><label>E-mail</label><input id="login-email" type="email" autocomplete="username"></div>
@@ -4272,13 +4445,10 @@ function telaLogin(){
     </div>
     <button class="btn" style="width:100%;margin-top:16px" onclick="telaConta('gratis')">Criar conta grátis</button>
     <p class="muted" style="text-align:center;margin:8px 0 0">Publicar grátis · Ler grátis</p>
+    <button class="btn-google" style="margin-top:12px" onclick="entrarGoogle('gratis')">${LOGO_GOOGLE} Continuar com Google</button>
     <button class="btn sec" style="width:100%;margin-top:12px" onclick="telaEntrar()">Já tenho conta</button>
-    <div class="destaque" style="padding:14px 16px;margin:16px 0 6px">
-      <small>Arcus Premium · R$10/mês</small>
-      <h3 style="margin:6px 0 4px">Tenha acesso completo aos seus livros e sagas preferidas.</h3>
-      <button class="btn branco" style="width:100%;margin-top:10px" onclick="telaConta('premium')">Assinar Premium</button>
-    </div>
-    <button style="width:100%;margin-top:14px;background:none;border:none;color:var(--muted);font-size:12px;font-weight:700;opacity:.65" onclick="telaAdminLogin()">Administrador</button>
+    <button style="width:100%;margin-top:16px;background:none;border:none;color:var(--muted);font-size:13px;font-weight:700;opacity:.85" onclick="entrarConvidada()">Entrar como convidada</button>
+    <button style="width:100%;margin-top:10px;background:none;border:none;color:var(--muted);font-size:12px;font-weight:700;opacity:.65" onclick="telaAdminLogin()">Administrador</button>
   `);
 }
 function telaAdminLogin(){
@@ -4301,7 +4471,7 @@ function telaConta(destino){
   document.getElementById("nav").style.display = "none";
   const acao = "criarContaEmail('" + destino + "')"; const acaoGoogle = "entrarGoogle('" + destino + "')";
   mostrar(`
-    <button class="voltar" onclick="telaLogin()">← Voltar</button>
+    <button class="voltar" onclick="voltarEntradaConvidada()">← Voltar</button>
     <h2 style="margin-top:0">${destino==="premium" ? "Criar conta Premium" : "Criar conta grátis"}</h2>
     <p class="muted" style="line-height:1.55">Sua conta guarda sua estante, seu progresso e ${destino==="premium" ? "sua assinatura" : "seus livros"} — mesmo trocando de celular. Criando com e-mail, enviamos uma confirmação: verifique sua caixa de e-mail e o spam também.</p>
     <button style="width:100%;margin:8px 0 14px;background:#fff;color:#1f1f1f;border:none;border-radius:999px;padding:15px;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 8px 20px rgba(0,0,0,.25)" onclick="${acaoGoogle}">${LOGO_GOOGLE} Continuar com Google</button>
@@ -4432,9 +4602,9 @@ if(auth){
     if(dentroDoApp){ if(destino==="premium" && !jaProcessado) telaAssinar(); return; }
     entrarApp(); if(destino==="premium" && !jaProcessado) telaAssinar();
   }).catch(e=>{ if(e&&e.code) erroAuth(e); });
-  setTimeout(()=>{ if(!sessaoRestaurada && !auth.currentUser){ sessaoRestaurada = true; telaLogin(); } }, 10000);
+  setTimeout(()=>{ if(!sessaoRestaurada && !auth.currentUser){ sessaoRestaurada = true; telaEntradaInicial(); } }, 10000);
 } else {
-  telaLogin();
+  telaEntradaInicial();
 }
 /* registro unico do service worker fica na camada de versao
    (o daqui forcava reload por conta propria e duplicava) */
@@ -4481,9 +4651,10 @@ async function carregarObras(){
   return carregarObrasEmVoo;
 }
 async function carregarObrasReal(){
-  const uid = usuarioAtual.uid;
+  const convidada = ehConvidada() || !usuarioAtual;
+  const uid = usuarioAtual ? usuarioAtual.uid : "";
   try{
-    const antigas = OBRAS.filter(o=>String(o.id).startsWith("obra-"));
+    const antigas = convidada ? [] : OBRAS.filter(o=>String(o.id).startsWith("obra-"));
     for(const o of antigas){
       const id = String(o.id).slice(5), textos = o.textos||{};
       const jaExiste = (await obraRef(id).get()).exists;
@@ -4492,7 +4663,7 @@ async function carregarObrasReal(){
       for(const n in textos) await capRef(id,n).set({numero:Number(n), texto:textos[n]});
     }
     if(antigas.length){ try{ const d=JSON.parse(localStorage.getItem("arcus_"+uid)||"{}"); delete d.obras; localStorage.setItem("arcus_"+uid, JSON.stringify(d)); }catch(e){} }
-    const minhas = await db.collection("obras").where("autorUid","==",uid).limit(200).get();
+    const minhas = convidada ? {docs:[]} : await db.collection("obras").where("autorUid","==",uid).limit(200).get();
     if(minhas.docs.length>=200&&!window.__avisoMinhas200){ window.__avisoMinhas200=true;
       setTimeout(()=>toast("Você tem 200+ obras: o Estúdio mostra as 200 primeiras"),600); }
     /* catalogo publicado: cache persistente de 30 min. Dentro do
@@ -4507,7 +4678,10 @@ async function carregarObrasReal(){
         pubDocs=cacheCat.map(x=>({id:x.id,data:()=>x}));
     }catch(e){}
     if(!pubDocs){
-      const pub=await db.collection("obras").where("status","==","publicado").limit(300).get();
+      /* convidada: regra v13 libera listagem publica de obra
+         publicada de qualquer genero (incl. +18); a consulta
+         prova status='publicado', igual a da logada. */
+      const pub= await db.collection("obras").where("status","==","publicado").limit(300).get();
       pubDocs=pub.docs; catalogoVeioDaRede=true;
       if(pubDocs.length>=300){ window.__catalogoTruncado=true;
         if(!window.__catalogoTruncadoAvisado){ window.__catalogoTruncadoAvisado=true;
@@ -4528,7 +4702,7 @@ async function carregarObrasReal(){
       area:x.area, status:x.status==="publicado"?"publicado":"rascunho", real:x.status, catalogo:x.catalogo, capitulos:x.capitulos||0,
       atualizadoEm:Number(x.atualizadoEm)||0, moderacaoEm:Number(x.moderacaoEm)||0,
       moderacaoMotivo:x.moderacaoMotivo||"", direitosObra:x.direitosObra||"", paginasCaps:Array.isArray(x.paginasCaps)?x.paginasCaps.map(v=>Number(v)||0):[], paginasTotal:Number(x.paginasTotal)||0, sinopse:x.sinopse||"", capa:x.capa||(function(){try{return localStorage.getItem("arcus_capa_"+d.id)||""}catch(e){return ""}})(), lombada:x.lombada||(function(){try{return localStorage.getItem("arcus_lombada_"+d.id)||""}catch(e){return ""}})(), cor:COR, leituras:0, ganhos:"R$ 0"}; }).filter(o=>!o.catalogo));
-    let salvo = {}; try{ salvo = JSON.parse(localStorage.getItem("arcus_"+uid)).lidas || {}; }catch(e){}
+    let salvo = {}; if(!convidada){ try{ salvo = JSON.parse(localStorage.getItem("arcus_"+uid)).lidas || {}; }catch(e){} }
     /* remontar o catalogo nao pode apagar o que ja foi baixado/
        descoberto: texto do capitulo aberto, total da Estante e
        lidas vivem no objeto antigo e passam pro novo (sem isso
@@ -4581,6 +4755,7 @@ async function carregarObrasReal(){
        velho enquanto este carregamento corria e a obra sumia ate
        tocar em Minhas obras de novo. Carregou = repinta a lista
        se ela ainda esta na tela (nunca por cima do editor). */
+    if(convidada) erroCatalogoConvidada="";
     try{
       if(dentroDoApp&&aba==="estudio"&&estudioAba==="obras"
          &&app&&app.innerHTML.includes("Estúdio da autora")
@@ -4589,6 +4764,14 @@ async function carregarObrasReal(){
     }catch(e){}
     return true;
   }catch(e){
+    if(convidada){
+      /* leitura publica depende da regra nova: erro de permissao
+         vira aviso amigavel na vitrine, nunca tela travada */
+      erroCatalogoConvidada = e&&String(e.code||"").indexOf("permission-denied")>=0
+        ? "Não consegui carregar os livros como convidada agora. Cria sua conta grátis pra ler, ou tenta de novo daqui a pouco."
+        : "Não consegui carregar os livros agora. Confere a internet e tenta de novo.";
+      return false;
+    }
     if(e&&String(e.code||"").indexOf("permission-denied")>=0
        &&auth&&auth.currentUser&&!window.__obrasRetryToken){
       window.__obrasRetryToken=true;
@@ -4641,13 +4824,15 @@ telaLeitor = async id => {
   if(l.nuvem){
     /* capitulos sob demanda: abre so o 1 e o da posicao salva;
        os outros baixam ao virar pra eles (virarPagina) */
-    const podeTudo = (l.area==="gratis" || plano==="premium" || ehAdmin
+    const podeTudo = !ehConvidada() && (l.area==="gratis" || plano==="premium" || ehAdmin
       || (usuarioAtual && l.autorUid===usuarioAtual.uid));
     const g=(typeof progresso!=="undefined"&&progresso[id])||null;
     const caps=[1];
     if(podeTudo&&g&&g[0]>1) caps.push(Math.min(g[0],l.total||1));
     await Promise.all(caps.map(n=>l.textos[n]?Promise.resolve()
-      :capRef(id,n).get().then(c=>{ if(c.exists) l.textos[n]=c.data().texto; }).catch(()=>{})));
+      :capRef(id,n).get().then(c=>{ if(c.exists) l.textos[n]=c.data().texto; })
+        .catch(e=>{ if(ehConvidada()&&e&&String(e.code||"").indexOf("permission-denied")>=0)
+          toast("Não consegui abrir este capítulo como convidada agora. Cria sua conta grátis pra ler, ou tenta de novo daqui a pouco."); })));
     /* catalogo remontou durante o download: o leitor abre o objeto
        ATUAL de LIVROS, entao o texto baixado passa pra ele */
     const atualLeitor=LIVROS.find(x=>x.id===id);
@@ -5526,6 +5711,7 @@ function carregarProgressoContado(){
 virarPagina = async dir => {
   const ctxVirar={livro:livroAtual,cap:capituloAtual,pag:paginaAtual};
   await virarBase(dir);
+  if(ehConvidada()) return; /* convidada nao salva progresso */
   /* progresso so depois de virar de verdade (download falhou,
      pagina nao avancou, progresso nao soma) */
   if(dir>0 && ctxVirar.livro
@@ -6395,33 +6581,40 @@ async function publicarPerfilPublico(){
          nem em cadastro simultaneo. Se perdeu a corrida, o @
          novo nasce na MESMA transacao que atualiza usuarios --
          nunca fica @ duplicado em usuarios sem perfil publico */
-          await db.runTransaction(async tx=>{
-        const ref=db.collection("perfis").doc(nick);
-        const snap=await tx.get(ref);
-        const dono=snap.exists?(snap.data()||{}).uid:"";
-        if(dono && dono!==uidPublicar) throw new Error("usuario-em-uso");
-        tx.set(ref,dados,{merge:true});
-        {
-          /* usuarios acompanha o @ publicado na mesma transacao
-             (reparo de documento sem @, colisao, reserva virando
-             perfil). Publicar velho nao reverte troca nova: so
-             mexe se usuarios ainda aponta pro @ original/vazio. */
+          /* SEQUENCIAL, um documento por pedido: transacao
+             perfis+usuarios estoura o teto de 1000 expressoes
+             da regra (permission-denied no teste v96).
+             Ordem: usuarios pronto pra regra do perfil
+             (usuario == nick ou ''), perfil, apontar. */
+          const ref=db.collection("perfis").doc(nick);
+          const snap=await ref.get({source:"server"});
+          const dono=snap.exists?(snap.data()||{}).uid:"";
+          if(dono && dono!==uidPublicar) throw new Error("usuario-em-uso");
           const refU=db.collection("usuarios").doc(uidPublicar);
-          const snapU=await tx.get(refU);
+          const snapU=await refU.get({source:"server"});
           const atualU=snapU.exists?(snapU.data()||{}).usuario:"";
+          /* publicar velho nao reverte troca nova */
+          if(snapU.exists&&atualU&&atualU!==nick
+              &&atualU!=="leitor"&&atualU!==nickOriginal) return false;
+          let apontarDepois=false;
           if(!snapU.exists)
-            /* conta orfa (Auth sem documento): nasce completa aqui,
-               senao o perfil era negado (exige usuarios.usuario) e
-               ela nunca aparecia na Gestao */
-            tx.set(refU,{nome:nomeProprioArcus(usuarioAtual.email,meuNome),usuario:nick,
+            /* conta orfa (Auth sem documento): nasce completa
+               aqui, senao o perfil era negado e ela nunca
+               aparecia na Gestao */
+            await refU.set({nome:nomeProprioArcus(usuarioAtual.email,meuNome),usuario:nick,
               email:usuarioAtual.email||"",plano:"gratis",maioridade18:false,
               criadoEm:firebase.firestore.FieldValue.serverTimestamp(),
               ultimoAcesso:Date.now()});
-          else if(atualU!==nick
-              &&(!atualU||atualU==="leitor"||atualU===nickOriginal))
-            tx.set(refU,{usuario:nick},{merge:true});
-        }
-      });
+          else if(snap.exists&&atualU!==nick)
+            /* perfil ja e dela: aponta antes (atual=true na
+               regra exige usuarios.usuario == nick) */
+            await refU.set({usuario:nick},{merge:true});
+          else if(!snap.exists&&atualU!==nick&&atualU!==""){
+            await refU.set({usuario:""},{merge:true});
+            apontarDepois=true;
+          } else if(atualU!==nick) apontarDepois=true;
+          await ref.set(dados,{merge:true});
+          if(apontarDepois) await refU.set({usuario:nick},{merge:true});
       if(colidiu && meuUsuario===nickOriginal){
         meuUsuario=nick;
         toast("Esse @ já estava em uso — seu usuário ficou @"+nick+". Dá pra trocar em Editar perfil");
@@ -6836,7 +7029,7 @@ telaLeitor = async id => {
     const l = livroAtual;
     /* 0 paginas contadas = Capitulo 1, posicao velha nao vale */
     if((l.lidas||0)>0){
-      capituloAtual = l.area==="gratis"||plano==="premium"||ehAdmin||(usuarioAtual&&l.autorUid===usuarioAtual.uid) ? Math.min(g[0], l.total||1) : 1; paginaAtual = g[1];
+      capituloAtual = !ehConvidada()&&(l.area==="gratis"||plano==="premium"||ehAdmin||(usuarioAtual&&l.autorUid===usuarioAtual.uid)) ? Math.min(g[0], l.total||1) : 1; paginaAtual = ehConvidada() ? 0 : g[1];
       desenharPagina();
     }
   }
@@ -7488,7 +7681,7 @@ async function registrarVisualizacao(id){
                 || (!livro.autorUid && livro.autora && typeof meuUsuario!=="undefined" && livro.autora===meuUsuario)))));
   try{
     const ref = db.collection("visualizacoes").doc(String(id));
-    if(!minhaObra){
+    if(!minhaObra && usuarioAtual){
       const pessoa = ref.collection("pessoas").doc(usuarioAtual.uid);
       const ja = await pessoa.get();
       if(!ja.exists){
@@ -11157,6 +11350,7 @@ telaPerfilAutora = async nick => {
         }catch(e){} },120);
       }else if(r&&r.y) setTimeout(()=>window.scrollTo(0,r.y),80);
     }catch(e){}
+    if(typeof abrirLivroRetornoConvidada==="function") abrirLivroRetornoConvidada();
     tirarSplash13();
     /* sem visibilitychange artificial: nada de avalanche ao voltar/atualizar */
   };
@@ -11313,7 +11507,7 @@ telaPerfilAutora = async nick => {
     }
     registrarNav13("aba:"+nome,[nome]);
   };
-  ["telaLivro","telaPerfilAutora","telaLeitor","telaObra","telaEditorCapitulo",
+  ["telaLivro","telaPerfilAutora","telaLeitor","telaObra","telaEditorCapitulo","telaConta","telaEntrar",
    "telaComentarios","telaBusca","telaAssinar","telaSuporte","telaGestao","telaEditarPerfil",
    "telaGestaoContas","telaGestaoObras","revisar",
    "telaNovaObra","telaNotificacoes","telaListaSeguindo","telaListaSeguidores",
@@ -17249,7 +17443,8 @@ telaPerfilAutora = async nick => {
          autora; sem isso fica so o capitulo 1 (gratis) e o resto e
          apagado do cache e da memoria */
       var uidC=(typeof usuarioAtual!=="undefined"&&usuarioAtual)?usuarioAtual.uid:"";
-      var podeTudo=!!l&&(l.area==="gratis"||(typeof plano!=="undefined"&&plano==="premium")
+      var podeTudo=!!l&&!(typeof ehConvidada==="function"&&ehConvidada())
+        &&(l.area==="gratis"||(typeof plano!=="undefined"&&plano==="premium")
         ||(typeof ehAdmin!=="undefined"&&ehAdmin)||(uidC&&l.autorUid===uidC));
       var chaveCap="arcus_capitulos_"+uidC+"_"+id;
       try{ localStorage.removeItem("arcus_capitulos_"+id); }catch(e){} /* cache antigo sem conta */
@@ -17642,6 +17837,7 @@ telaPerfilAutora = async nick => {
   function chaveVoto(id){ return "arcus_voto_"+uidAtual()+"_"+id; }
   if(typeof votar==="function"){
     votar=async function(dados){
+      if(typeof ehConvidada==="function"&&ehConvidada()) return;
       /* carimbo por tipo: curtida e avaliacao viram notificacao da
          obra pra criadora, cada uma com a sua data */
       const agoraVoto=Date.now();
@@ -17699,6 +17895,9 @@ telaPerfilAutora = async nick => {
   }
   if(typeof curtirLivro==="function"){
     curtirLivro=function(btn){
+      if(typeof ehConvidada==="function"&&ehConvidada()){
+        pedirContaConvidada("Crie uma conta grátis para curtir este livro",
+          "Com a conta grátis, você curte, avalia, comenta e guarda seus livros na estante."); return; }
       var curtido=btn.classList.toggle("curtido");
       btn.dataset.curtido=curtido?"1":"0";
       var span=btn.querySelector("span");
@@ -18085,6 +18284,9 @@ telaPerfilAutora = async nick => {
   }
   if(typeof avaliar==="function"){
     avaliar=function(n){
+      if(typeof ehConvidada==="function"&&ehConvidada()){
+        pedirContaConvidada("Crie uma conta grátis para avaliar este livro",
+          "Com a conta grátis, você avalia, comenta e guarda seus livros na estante."); return; }
       pintarEstrelas(n);
       registrarMinhaNota(n);
       if(typeof votar==="function") votar({nota:n});
@@ -18092,6 +18294,9 @@ telaPerfilAutora = async nick => {
     };
   }
   window.tirarAvaliacao=function(){
+    if(typeof ehConvidada==="function"&&ehConvidada()){
+      pedirContaConvidada("Crie uma conta grátis para avaliar este livro",
+        "Com a conta grátis, você avalia, comenta e guarda seus livros na estante."); return; }
     /* sem confirm() nativo: some em navegador embutido */
     pintarEstrelas(0);
     registrarMinhaNota(0);
@@ -20733,7 +20938,11 @@ function arcusPodePersistirContagem(leituraCompleta){
   /* seguir/deixar: escrita propria + recontagem segura */
   var ocupados1105={};
   async function alternarSeguir1105(nick,btn){
-    var uid=uidAtual(); if(!uid||ocupados1105[nick]) return;
+    var uid=uidAtual();
+    if(!uid){ if(typeof ehConvidada==="function"&&ehConvidada())
+      pedirContaConvidada("Crie uma conta grátis para seguir autoras",
+        "Com a conta grátis, você segue suas autoras favoritas e fica sabendo dos capítulos novos."); return; }
+    if(ocupados1105[nick]) return;
     var identidadeSeguir=(window.__souArcusOficial||window.__arcusContaOficial)
       ?"arcus-oficial":uid; /* vinculada segue como @arcus, nao uid real */
     if(nick===(typeof meuUsuario!=="undefined"?meuUsuario:"")){
