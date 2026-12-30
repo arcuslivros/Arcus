@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-29 13:56";</script>
+<script>window.ARCUS_VERSAO = "2026-12-30 13:07";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -2908,6 +2908,28 @@ function telaGratis(){
 }
 
 /* ============ ESTANTE ============ */
+/* prateleira enche conforme a largura da tela: lombada 42px +
+   gap 7px (mesmo espacamento de sempre); nao coube, desce pra
+   prateleira de baixo. Desconta main (16+16, max 720), estante
+   (14+14 + borda) e prateleira (6+6). */
+function lombadasPorPrateleira(){
+  const util=Math.min(window.innerWidth||360,720)-74;
+  return Math.max(1,Math.floor((util+7)/49));
+}
+if(!window.__estanteResizeArcus){
+  window.__estanteResizeArcus=lombadasPorPrateleira();
+  let timerEstante=null;
+  window.addEventListener("resize",()=>{
+    clearTimeout(timerEstante);
+    timerEstante=setTimeout(()=>{
+      const n=lombadasPorPrateleira();
+      if(n!==window.__estanteResizeArcus){
+        window.__estanteResizeArcus=n;
+        if(document.querySelector(".estante")) telaEstante();
+      }
+    },180);
+  });
+}
 function telaEstante(){
   const livros = estanteIds.map(id=>LIVROS.find(l=>l.id===id)).filter(Boolean)
     .filter(l=>visivel18Arcus(l)); /* esconde sem tirar da estante */
@@ -2918,9 +2940,9 @@ function telaEstante(){
     </div>
     <p class="muted" style="font-size:13.5px;line-height:1.5">Todo livro que você começa a ler entra aqui, mostrando a lombada — igual estante de verdade.</p>
     <div class="estante ${editandoEstante ? "editando" : ""}">
-      ${livros.length ? Array.from({length:Math.ceil(livros.length/5)},(_,f)=>`
+      ${livros.length ? Array.from({length:Math.ceil(livros.length/lombadasPorPrateleira())},(_,f)=>`
       <div class="prateleira">
-        ${livros.slice(f*5,f*5+5).map(l=>`
+        ${livros.slice(f*lombadasPorPrateleira(),f*lombadasPorPrateleira()+lombadasPorPrateleira()).map(l=>`
           <div class="lombada" role="button" title="${escTextoArcus(l.titulo)}" style="background:${corSegura(l.cor)};cursor:pointer" onclick="if(!editandoEstante)telaLivro(${Number(l.id)||0})">${(l.lombada||l.capa) ? `<img src="${urlImgSegura(l.lombada||l.capa)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;opacity:${l.lombada?1:.55}">` : ""}
             <button class="tirar" onclick="event.stopPropagation();tirarDaEstante(${Number(l.id)||0})">×</button>
           </div>`).join("")}
