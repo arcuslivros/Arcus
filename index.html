@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 10:55";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 10:57";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -23142,7 +23142,7 @@ function arcusPodePersistirContagem(leituraCompleta){
       modal.style.cssText="position:fixed;inset:0;z-index:10005;background:rgba(10,5,24,.88);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto;overscroll-behavior:contain";
       modal.innerHTML='<div style="background:#1d0f3d;border:1px solid rgba(196,181,253,.35);border-radius:20px;padding:18px;width:min(430px,100%);color:#fff">'
         +'<h3 style="margin:0 0 4px">Compartilhar trecho</h3>'
-        +'<p style="margin:0 0 12px;color:#cfc4f5;font-size:13.5px;line-height:1.45">Trouxemos a página inteira: apaga o que não quiser e deixa só a frase marcante. Depois posta a imagem onde tu quiser — Stories, X, TikTok.</p>'
+        +'<p style="margin:0 0 12px;color:#cfc4f5;font-size:13.5px;line-height:1.45">Página inteira — edite ou apague o que quiser.</p>'
         +'<textarea id="trecho-texto" rows="8" maxlength="1200" style="width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(196,181,253,.4);background:rgba(255,255,255,.06);color:#fff;padding:12px;font-size:15px;line-height:1.5"></textarea>'
         +'<div style="display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:12.5px">'
         +'<span id="trecho-aviso" style="color:#fda4af;line-height:1.4"></span>'
