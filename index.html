@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-30 20:18";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 02:02";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -7711,6 +7711,44 @@ telaPerfilAutora = async nick => {
    Autora clicando/lendo a propria obra nao conta: nem clique nem leitura
    da propria conta entram no olhinho. */
 const viewsCacheArcus={};
+/* FONTE UNICA do olhinho (v104): so registrarVisualizacao pinta
+   #views-obra, sempre por pintarViewsObra. Antes varias camadas
+   pintavam com caches diferentes (60s, 1h, antecipando +1) e o
+   numero oscilava 2->1->2. Agora: numero exibido nunca rebaixa
+   na mesma conta/contexto, cache de outra conta nao vale, e o
+   cache local de numeros da obra acompanha o valor canonico. */
+function contextoViewsArcus(){
+  if(typeof ehConvidada==="function" && ehConvidada()) return "convidada";
+  return (typeof usuarioAtual!=="undefined" && usuarioAtual && usuarioAtual.uid)
+    ? "uid:"+usuarioAtual.uid : "deslogada";
+}
+function pintarViewsObra(id,total){
+  total=Math.max(0,Number(total)||0);
+  const contexto=contextoViewsArcus();
+  const antes=viewsCacheArcus[id];
+  if(antes && antes.contexto===contexto)
+    total=Math.max(total,Number(antes.total)||0);
+  viewsCacheArcus[id]={em:Date.now(),total:total,contexto:contexto};
+  try{
+    const chave="arcus_obra_nums_"+id;
+    const nums=JSON.parse(localStorage.getItem(chave)||"null");
+    const uid=(typeof usuarioAtual!=="undefined"&&usuarioAtual&&usuarioAtual.uid)||"";
+    if(nums && nums.__uid===uid && total>(Number(nums.views)||0)){
+      nums.views=total;
+      localStorage.setItem(chave,JSON.stringify(nums));
+    }
+  }catch(e){}
+  const el=document.getElementById("views-obra");
+  if(el && String(livroAberto)===String(id)) el.textContent=formatarK(total);
+  return total;
+}
+/* camada que recria o elemento do olhinho depois da pintura
+   canonica reaplica o valor da fonte unica, sem buscar de novo */
+function reaplicarViewsObra(id){
+  const cache=viewsCacheArcus[id];
+  if(cache && cache.contexto===contextoViewsArcus())
+    pintarViewsObra(id,cache.total);
+}
 /* Visualizacao de convidada (sem conta): so obra gratis, 1x por
    dia (Manaus) por aparelho. Grava em lote o doc
    visualizacoes/{id}/convidadas/{aparelhoDia} {quando} junto do
@@ -7781,7 +7819,8 @@ function numeroViewTexto(texto){
 function totalConhecidoViewConvidada(id,livro,el,chaveMarquinha){
   let total = 0;
   const cache = viewsCacheArcus[id];
-  if(cache) total = Math.max(total,Number(cache.total)||0);
+  if(cache && cache.contexto===contextoViewsArcus())
+    total = Math.max(total,Number(cache.total)||0);
   if(livro) total = Math.max(total,Number(livro.views)||0);
   if(el){
     const naTela = numeroViewTexto(el.textContent);
@@ -7796,29 +7835,13 @@ function totalConhecidoViewConvidada(id,livro,el,chaveMarquinha){
   return total;
 }
 function pintarViewConvidada(id,total){
-  total = Math.max(0,Number(total)||0);
-  viewsCacheArcus[id] = {em:Date.now(),total:total};
+  total = pintarViewsObra(id,total);
   try{
     const guardado = Number(
       localStorage.getItem("arcus_view_convidada_total_"+id))||0;
     if(total > guardado)
       localStorage.setItem("arcus_view_convidada_total_"+id,String(total));
   }catch(e){}
-  const pintarSeMenor = () => {
-    const el = document.getElementById("views-obra");
-    if(!el || String(livroAberto) !== String(id)) return;
-    const naTela = numeroViewTexto(el.textContent);
-    if(naTela === null || naTela < total) el.textContent = formatarK(total);
-  };
-  const el = document.getElementById("views-obra");
-  if(el && String(livroAberto) === String(id))
-    el.textContent = formatarK(total);
-  /* camadas antigas da tela da obra repintam o olhinho depois
-     com o numero que elas buscaram (pra convidada, a leitura e
-     negada e elas pintam 0/cache): repinta por cima so se o que
-     estiver na tela for menor/desconhecido, nunca rebaixa um
-     total real maior que apareca depois */
-  [400,1300,2600].forEach(ms=>setTimeout(pintarSeMenor,ms));
 }
 const _viewConvidadaEmVoo = {};
 async function registrarVisualizacao(id){
@@ -7831,9 +7854,10 @@ async function registrarVisualizacao(id){
     && livro.area==="gratis"
     && !lerMarquinhaViewConvidada(chaveMarquinha));
   const cacheViews=viewsCacheArcus[id];
-  if(!precisaContarConvidada && cacheViews&&Date.now()-cacheViews.em<60000){
-    const el0=document.getElementById("views-obra");
-    if(el0&&livroAberto===id) el0.textContent=formatarK(cacheViews.total);
+  if(!precisaContarConvidada && cacheViews
+     && cacheViews.contexto===contextoViewsArcus()
+     && Date.now()-cacheViews.em<60000){
+    pintarViewsObra(id,cacheViews.total);
     return;
   }
   const el = document.getElementById("views-obra");
@@ -7841,8 +7865,18 @@ async function registrarVisualizacao(id){
     const conhecido = totalConhecidoViewConvidada(id,livro,el,chaveMarquinha);
     if(!precisaContarConvidada){
       /* obra paga, obra fora do catalogo ou ja contou hoje:
-         zero escrita, so mostra o total conhecido sem zerar */
-      if(conhecido>0) pintarViewConvidada(id,conhecido);
+         zero escrita. Obra gratis a convidada pode ler o total
+         real (regra v14); paga fica o conhecido, sem inventar 0 */
+      let total=conhecido;
+      if(livro && livro.area==="gratis" && db){
+        try{
+          const d=(await db.collection("visualizacoes")
+            .doc(String(id)).get()).data()||{};
+          if(isFinite(Number(d.total)))
+            total=Math.max(total,Number(d.total));
+        }catch(e){}
+      }
+      if(total>0) pintarViewConvidada(id,total);
       return;
     }
     if(!db || typeof firebase==="undefined"){
@@ -7862,6 +7896,8 @@ async function registrarVisualizacao(id){
       lote.set(ref,{total:firebase.firestore.FieldValue.increment(1),
         aparelhoDia:aparelhoDia},{merge:true});
       await lote.commit();
+      if(typeof invalidarFonteUnica==="function")
+        invalidarFonteUnica("views:"+id);
       gravarMarquinhaViewConvidada(chaveMarquinha,conhecido+1);
       let total = conhecido+1;
       try{
@@ -7888,10 +7924,12 @@ async function registrarVisualizacao(id){
                 || (!livro.autorUid && livro.autora && typeof meuUsuario!=="undefined" && livro.autora===meuUsuario)))));
   try{
     const ref = db.collection("visualizacoes").doc(String(id));
-    if(!minhaObra && usuarioAtual){
+    let jaContava=false;
+    if(usuarioAtual){
       const pessoa = ref.collection("pessoas").doc(usuarioAtual.uid);
       const ja = await pessoa.get();
-      if(!ja.exists){
+      jaContava = !!ja.exists;
+      if(!minhaObra && !jaContava){
         const lote = db.batch();
         lote.set(pessoa,{quando:firebase.firestore.FieldValue.serverTimestamp()});
         lote.set(ref,{total:firebase.firestore.FieldValue.increment(1)},{merge:true});
@@ -7899,19 +7937,25 @@ async function registrarVisualizacao(id){
           {views:firebase.firestore.FieldValue.increment(1),
            atualizadoEm:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});
         await lote.commit();
+        jaContava=true;
+        /* leitura cacheada de antes do incremento nao vale mais:
+           reabrir em <60s nao pode mostrar o numero velho */
+        if(typeof invalidarFonteUnica==="function")
+          invalidarFonteUnica("views:"+id);
       }
     }
     const d = (await ref.get()).data()||{};
     let total = d.total||0;
     /* clique proprio antigo, ja gravado antes desta correcao, nao entra
-       no numero que a autora ve */
-    if(minhaObra){
-      const ja = await ref.collection("pessoas").doc(usuarioAtual.uid).get().catch(()=>null);
-      if(ja && ja.exists) total = Math.max(0,total-1);
-    }
-    viewsCacheArcus[id]={em:Date.now(),total:total};
-    if(el && livroAberto===id) el.textContent = formatarK(total);
-  }catch(e){ if(el) el.textContent = "0"; }
+       no numero que a autora ve -- mesmo desconto do Estudio */
+    if(minhaObra && jaContava) total = Math.max(0,total-1);
+    pintarViewsObra(id,total);
+  }catch(e){
+    /* leitura falhou: mantem o conhecido/"...", nunca 0 inventado */
+    const cache=viewsCacheArcus[id];
+    if(cache && cache.contexto===contextoViewsArcus())
+      pintarViewsObra(id,cache.total);
+  }
 }
 const livroBase9 = telaLivro;
 telaLivro = async id => { await livroBase9(id); registrarVisualizacao(id); };
@@ -8018,7 +8062,11 @@ telaObra = async id => {
     app.querySelectorAll("#dados-obra-estudio").forEach(el=>el.remove());
     [...app.querySelectorAll("h2")].filter(h=>h.textContent.trim()==="Dados da obra")
       .forEach(h=>{ if(h.nextElementSibling) h.nextElementSibling.remove(); h.remove(); });
-    const views=Math.max(0,((v.data()||{}).total||0)-((eu&&eu.exists)?1:0)), est=e.data()||{};
+    let views=Math.max(0,((v.data()||{}).total||0)-((eu&&eu.exists)?1:0));
+    const est=e.data()||{};
+    /* mesmo numero da pagina da obra: cache de leitura velho nao
+       rebaixa o total canonico ja conhecido nesta conta */
+    if(typeof pintarViewsObra==="function") views=pintarViewsObra(id,views);
     app.insertAdjacentHTML("beforeend",
       `<div id="dados-obra-estudio"><h2>Dados da obra</h2><div class="card" style="display:flex;justify-content:space-around;text-align:center">
         <div><b style="font-size:20px;display:inline-flex;align-items:center;gap:6px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-4px"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg> ${formatarK(views)}</b><div class="muted" style="font-size:12px">cliques</div></div>
@@ -8627,7 +8675,6 @@ telaLivro = async id => {
   if(modoRestauracao || !db) return telaLivroAntesOlho(id);
   telaCarregandoArcus();
   const espera = Promise.allSettled([
-    lerViewsSnap(id),
     lerComentariosSnap(id),
     lerVotosSnap(id)
   ]);
@@ -10561,11 +10608,9 @@ telaPerfilAutora = async nick => {
     let likes=l.likes||0, nota=l.nota||0, views=null;
     if(db){
       const busca=Promise.allSettled([
-        lerViewsSnap(id),
         lerVotosSnap(id)]);
-      const [rv,rvotos]=await Promise.race([busca,
-        new Promise(r=>setTimeout(()=>r([null,null]),2000))]);
-      if(rv&&rv.status==="fulfilled") views=(rv.value.data()||{}).total||0;
+      const [rvotos]=await Promise.race([busca,
+        new Promise(r=>setTimeout(()=>r([null]),2000))]);
       if(rvotos&&rvotos.status==="fulfilled"){
         let soma=0,qtd=0,curtidas=0;
         rvotos.value.forEach(d=>{ const v=d.data()||{};
@@ -10722,14 +10767,12 @@ telaPerfilAutora = async nick => {
       if(!balao || !l) return;
       /* nenhuma estrela fora do balao */
       app.querySelectorAll(".detalhe-topo .estrelas").forEach(el=>el.remove());
-      let likes=l.likes||0, nota=l.nota||0, views=(typeof db!=="undefined"&&db)?null:0;
+      let likes=l.likes||0, nota=l.nota||0, views=null;
       if(typeof db!=="undefined" && db){
         const busca=Promise.allSettled([
-          lerViewsSnap(id),
           lerVotosSnap(id)]);
-        const [rv,rvotos]=await Promise.race([busca,
-          new Promise(r=>setTimeout(()=>r([null,null]),2000))]);
-        if(rv && rv.status==="fulfilled") views=(rv.value.data()||{}).total||0;
+        const [rvotos]=await Promise.race([busca,
+          new Promise(r=>setTimeout(()=>r([null]),2000))]);
         if(rvotos && rvotos.status==="fulfilled"){
           let soma=0,qtd=0,curtidas=0;
           rvotos.value.forEach(d=>{ const v=d.data()||{};
@@ -10749,11 +10792,6 @@ telaPerfilAutora = async nick => {
       if(btnCurtir){ const s=btnCurtir.querySelector("span"); if(s) s.textContent=likes; }
       const notaEl=app.querySelector(".barra-social .nota");
       if(notaEl) notaEl.textContent=Number(nota).toFixed(1).replace(".",",");
-      if(views==null && typeof db!=="undefined" && db){
-        lerViewsSnap(id)
-          .then(d=>{ const el=document.getElementById("views-obra");
-            if(el) el.textContent=fmtK((d.data()||{}).total||0); }).catch(()=>{});
-      }
     };
   }
   if(typeof curtirLivro==="function"){
@@ -11402,13 +11440,8 @@ telaPerfilAutora = async nick => {
     }
     if(db){
       try{
-        const [rv,rvotos]=await Promise.allSettled([
-          lerViewsSnap(id),
+        const [rvotos]=await Promise.allSettled([
           lerVotosSnap(id)]);
-        if(rv.status==="fulfilled"){
-          const el=document.getElementById("views-obra");
-          if(el) el.textContent=fmtK13((rv.value.data()||{}).total||0);
-        }
         if(rvotos.status==="fulfilled"){
           let soma=0,qtd=0,curtidas=0;
           rvotos.value.forEach(d=>{ const v=d.data()||{};
@@ -11421,6 +11454,7 @@ telaPerfilAutora = async nick => {
         }
       }catch(e){}
     }
+    if(typeof reaplicarViewsObra==="function") reaplicarViewsObra(id);
   };
 
   /* ================= 9: sem Continuar lendo no Inicio ================= */
@@ -16452,10 +16486,9 @@ telaPerfilAutora = async nick => {
       +'<div style="width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,.22);border-top-color:#e879f9;animation:arcus-girar .8s linear infinite"></div>'
       +'<p style="margin:0;color:#e9e2ff;font-weight:800">Carregando...</p>';
     document.body.appendChild(overlay);
-    let views=null,lista=null;
+    let lista=null;
     try{
       const busca=Promise.allSettled([
-        lerViewsSnap(id),
         lerVotosSnap(id),
         buscarComentarios(id)
       ]);
@@ -16464,19 +16497,17 @@ telaPerfilAutora = async nick => {
         new Promise(r=>setTimeout(()=>r(null),4500))
       ]);
       if(resultados){
-        if(resultados[0].status==="fulfilled")
-          views=(resultados[0].value.data()||{}).total||0;
-        if(resultados[1].status==="fulfilled"){
+        if(resultados[0].status==="fulfilled"){
           let soma=0,qtd=0,curtidas=0;
-          resultados[1].value.forEach(d=>{
+          resultados[0].value.forEach(d=>{
             const v=d.data()||{};
             if(v.curtiu) curtidas++;
             if(v.nota){ soma+=v.nota; qtd++; }
           });
           l.likes=curtidas; if(qtd) l.nota=soma/qtd;
         }
-        if(resultados[2].status==="fulfilled"){
-          lista=resultados[2].value;
+        if(resultados[1].status==="fulfilled"){
+          lista=resultados[1].value;
           comentariosPrefetch={id:id,lista:lista,quando:Date.now()};
         }
       }
@@ -16485,8 +16516,7 @@ telaPerfilAutora = async nick => {
       const caps=l.total||l.capitulos||0;
       const capsEl=document.getElementById("caps-obra");
       if(capsEl) capsEl.textContent=caps+" "+(caps===1?"capítulo":"capítulos");
-      const viewsEl=document.getElementById("views-obra");
-      if(viewsEl) viewsEl.textContent=fmtK(views==null?0:views);
+      if(typeof reaplicarViewsObra==="function") reaplicarViewsObra(id);
       const btnCurtir=document.getElementById("btn-curtir");
       if(btnCurtir){ const s=btnCurtir.querySelector("span"); if(s) s.textContent=l.likes||0; }
       const notaEl=app.querySelector(".barra-social .nota");
@@ -18111,9 +18141,11 @@ telaPerfilAutora = async nick => {
           try{ localStorage.removeItem("arcus_em_alta");
             if(typeof emAltaCache!=="undefined") emAltaCache.quando=0; }catch(e){}
         }
+        return true;
       }catch(e){
         try{ localStorage.setItem(chaveVoto(id),JSON.stringify(votoAnterior)); }catch(e2){}
         if(typeof falhou==="function") falhou(e);
+        return false;
       }
     };
   }
@@ -18479,18 +18511,38 @@ telaPerfilAutora = async nick => {
     if(!notas.length) return 0;
     return notas.reduce(function(s,n){return s+n;},0)/notas.length;
   }
+  function obraPropriaAberta(){
+    var l=(typeof LIVROS!=="undefined"?LIVROS:[]).find(function(x){
+      return x.id===(typeof livroAberto!=="undefined"?livroAberto:null); });
+    return !!(l&&l.autorUid&&uidAtual()&&l.autorUid===uidAtual());
+  }
   function pintarEstrelas(minha){
     var caixa=document.getElementById("avaliacao");
     if(!caixa) return;
+    var propria=obraPropriaAberta();
     var html=[1,2,3,4,5].map(function(i){
-      return '<span onclick="avaliar('+i+')" style="cursor:pointer">'
-        +(i<=minha?"★":"☆")+"</span>";
+      /* obra propria: estrela so de enfeite, sem clique -- a
+         regra barra autora avaliando a propria obra */
+      return propria
+        ? '<span style="opacity:.45" title="Sua obra">'+(i<=minha?"★":"☆")+"</span>"
+        : '<span onclick="avaliar('+i+')" style="cursor:pointer">'
+          +(i<=minha?"★":"☆")+"</span>";
     }).join("");
+    /* ✕ fica quando ha nota antiga pra limpar (regra v16 permite
+       tirar mesmo em obra propria) */
     if(minha>0)
       html+='<span onclick="tirarAvaliacao()" title="Tirar minha avaliação" '
         +'style="cursor:pointer;font-size:17px;color:#c4b5fd;vertical-align:6px;'
         +'margin-left:2px;padding:4px">✕</span>';
+    if(propria)
+      html+='<span style="font-size:11px;color:#a78bfa;margin-left:6px;'
+        +'vertical-align:2px">Sua obra — quem avalia são as leitoras</span>';
     caixa.innerHTML=html;
+  }
+  function minhaNotaAtual(){
+    var uid=uidAtual(), minha=0;
+    votosObraAtual.forEach(function(v){ if(v.uid===uid) minha=Number(v.nota)||0; });
+    return minha;
   }
   function pintarMedia(){
     var notaEl=appEl&&appEl.querySelector(".barra-social .nota");
@@ -18507,24 +18559,29 @@ telaPerfilAutora = async nick => {
     pintarMedia();
   }
   if(typeof avaliar==="function"){
-    avaliar=function(n){
+    avaliar=async function(n){
       if(typeof ehConvidada==="function"&&ehConvidada()){
         pedirContaConvidada("Crie uma conta grátis para avaliar este livro",
           "Com a conta grátis, você avalia, comenta e guarda seus livros na estante."); return; }
+      if(obraPropriaAberta()) return;
+      var anterior=minhaNotaAtual();
       pintarEstrelas(n);
       registrarMinhaNota(n);
-      if(typeof votar==="function") votar({nota:n});
+      var ok=typeof votar==="function" ? await votar({nota:n}) : false;
+      if(ok===false){ pintarEstrelas(anterior); registrarMinhaNota(anterior); return; }
       if(typeof toast==="function") toast("Avaliação salva: "+n+"★");
     };
   }
-  window.tirarAvaliacao=function(){
+  window.tirarAvaliacao=async function(){
     if(typeof ehConvidada==="function"&&ehConvidada()){
       pedirContaConvidada("Crie uma conta grátis para avaliar este livro",
         "Com a conta grátis, você avalia, comenta e guarda seus livros na estante."); return; }
     /* sem confirm() nativo: some em navegador embutido */
+    var anterior=minhaNotaAtual();
     pintarEstrelas(0);
     registrarMinhaNota(0);
-    if(typeof votar==="function") votar({nota:0});
+    var ok=typeof votar==="function" ? await votar({nota:0}) : false;
+    if(ok===false){ pintarEstrelas(anterior); registrarMinhaNota(anterior); return; }
     if(typeof toast==="function") toast("Avaliação retirada");
   };
 
@@ -18549,8 +18606,11 @@ telaPerfilAutora = async nick => {
       if(conhecido||naTela>0)
         q.textContent=Math.max(conhecido?Number(d.comentarios):0,naTela);
     }
-    var v=document.getElementById("views-obra");
-    if(v) v.textContent=fmtK(d.views);
+    /* views: quem pinta e so registrarVisualizacao (fonte unica);
+       aqui so reaplica o canonico se o elemento foi recriado */
+    if(typeof reaplicarViewsObra==="function"
+       && typeof livroAberto!=="undefined" && livroAberto!=null)
+      reaplicarViewsObra(livroAberto);
     votosObraAtual=d.votos||[];
     pintarMedia();
     pintarEstrelas(d.minhaNota||0);
@@ -18572,10 +18632,6 @@ telaPerfilAutora = async nick => {
         if(typeof db!=="undefined"&&db&&navigator.onLine!==false){
           var uid=uidAtual();
           var busca=Promise.allSettled([
-            lerViewsSnap(id),
-            uid?db.collection("visualizacoes").doc(String(id))
-                  .collection("pessoas").doc(uid).get()
-                :Promise.resolve(null),
             lerVotosSnap(id),
             lerComentariosSnap(id),
             carregarMapaPerfis()
@@ -18587,33 +18643,36 @@ telaPerfilAutora = async nick => {
             if((typeof livroAberto!=="undefined"?livroAberto:null)!==id) return;
             var d2={likes:dados.likes||0,
               comentarios:dados.comentarios==null?null:Number(dados.comentarios),
-              views:dados.views||0,curtiu:!!dados.curtiu,
+              views:Math.max(dados.views||0,
+                ((typeof viewsCacheArcus!=="undefined"&&viewsCacheArcus[id])
+                  ?Number(viewsCacheArcus[id].total)||0:0)),
+              curtiu:!!dados.curtiu,
               minhaNota:dados.minhaNota||0,votos:dados.votos||[]};
-            if(resTarde[0].status==="fulfilled")
-              d2.views=(resTarde[0].value.data()||{}).total||0;
-            if(resTarde[2].status==="fulfilled"){
+            if(resTarde[0].status==="fulfilled"){
               var votos2=[],likes2=0;
-              resTarde[2].value.forEach(function(doc){ var v=doc.data()||{};
+              resTarde[0].value.forEach(function(doc){ var v=doc.data()||{};
                 votos2.push({uid:doc.id,nota:Number(v.nota)||0,curtiu:!!v.curtiu});
                 if(v.curtiu) likes2++;
                 if(doc.id===uid){ d2.curtiu=!!v.curtiu; d2.minhaNota=Number(v.nota)||0; } });
               d2.likes=likes2; d2.votos=votos2;
             }
-            if(resTarde[3].status==="fulfilled") d2.comentarios=resTarde[3].value.size;
+            if(resTarde[1].status==="fulfilled") d2.comentarios=resTarde[1].value.size;
             d2.__uid=uid; d2.__em=Date.now();
             try{ localStorage.setItem("arcus_obra_nums_"+id,JSON.stringify(d2)); }catch(e){}
             pintarNumerosObra(d2);
           }).catch(function(){});
           if(res){
+            /* views nao se antecipa nem se le aqui: o numero canonico
+               vem de registrarVisualizacao; aqui so preserva o maior
+               conhecido pra nao gravar cache menor por cima */
             var views=dados.views||0;
-            if(res[0].status==="fulfilled")
-              views=(res[0].value.data()||{}).total||0;
-            /* primeira visita conta +1: ja nasce com o numero final */
-            if(res[1].status==="fulfilled"&&res[1].value&&!res[1].value.exists)
-              views+=1;
+            try{
+              var canonico=(typeof viewsCacheArcus!=="undefined")?viewsCacheArcus[id]:null;
+              if(canonico) views=Math.max(views,Number(canonico.total)||0);
+            }catch(e){}
             var votos=[],likes=0,curtiu=false,minhaNota=0;
-            if(res[2].status==="fulfilled"){
-              res[2].value.forEach(function(doc){
+            if(res[0].status==="fulfilled"){
+              res[0].value.forEach(function(doc){
                 var v=doc.data()||{};
                 votos.push({uid:doc.id,nota:Number(v.nota)||0,curtiu:!!v.curtiu});
                 if(v.curtiu) likes++;
@@ -18621,15 +18680,15 @@ telaPerfilAutora = async nick => {
               });
             }
             dados={
-              likes:res[2].status==="fulfilled"?likes:(dados.likes||0),
+              likes:res[0].status==="fulfilled"?likes:(dados.likes||0),
               /* leitura falhou: desconhecido (null), nao zero falso
                  nem cache velho repersistido com carimbo novo */
-              comentarios:res[3].status==="fulfilled"?res[3].value.size:null,
+              comentarios:res[1].status==="fulfilled"?res[1].value.size:null,
               views:views,curtiu:curtiu,minhaNota:minhaNota,votos:votos
             };
             dados.__uid=uid; dados.__em=Date.now();
             try{ localStorage.setItem("arcus_obra_nums_"+id,JSON.stringify(dados)); }catch(e){}
-            if(res[4].status==="fulfilled") aplicarNickNosLivros(res[4].value);
+            if(res[2].status==="fulfilled") aplicarNickNosLivros(res[2].value);
           }
         }
       }catch(e){}
