@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 10:40";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 10:45";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -22955,7 +22955,6 @@ function arcusPodePersistirContagem(leituraCompleta){
   function desenharImagemTrecho(canvas, trecho, titulo, autora, opcoes){
     opcoes=opcoes||{};
     var tema=TEMAS_TRECHO[opcoes.tema]||TEMAS_TRECHO.roxo;
-    var ehRoxo=tema===TEMAS_TRECHO.roxo;
     var W=1080,H=1350;
     canvas.width=W; canvas.height=H;
     var ctx=canvas.getContext("2d");
@@ -23053,11 +23052,11 @@ function arcusPodePersistirContagem(leituraCompleta){
       ctx.fillStyle=tema.texto; ctx.font="600 38px Arial,sans-serif";
       ctx.fillText("por @"+String(autora).replace(/^@/,""),90,1143);
     }
-    /* rodape enxuto: Arcus + @arcus.app; a frase do arco
-       so no tema roxo da casa */
+    /* rodape enxuto: Arcus + @arcus.app e a frase do arco
+       em todos os temas (decisao do Henrique em 31/12/2026) */
     ctx.fillStyle=tema.texto; ctx.font="800 46px Georgia,serif";
     ctx.fillText("Arcus",90,1218);
-    var rodape="@arcus.app"+(ehRoxo?" \u00b7 Toda hist\u00f3ria tem um arco":"");
+    var rodape="@arcus.app \u00b7 Toda hist\u00f3ria tem um arco";
     ctx.fillStyle=tema.rodape; ctx.font="600 30px Arial,sans-serif";
     ctx.fillText(rodape,90,1265);
     var estrelaX=90+ctx.measureText(rodape).width+28, estrelaY=1255;
