@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 10:20";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 10:40";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -22985,23 +22985,33 @@ function arcusPodePersistirContagem(leituraCompleta){
     ctx.fillStyle=tema.acento; ctx.textAlign="center";
     ctx.font="800 150px Georgia,serif";
     ctx.fillText("\u201c",W/2,355);
-    /* trecho: fonte encolhe ate caber na area de 500px */
+    /* trecho: fonte encolhe ate caber na area de 500px
+       (430 a 930). A fonte minima e 34, a mesma conta do
+       aviso: se nem assim couber, ficam as PRIMEIRAS linhas
+       que cabem na area e so o final e cortado, com
+       reticencias na ultima linha visivel. O bloco nunca
+       estoura pra cima: a primeira linha sempre aparece. */
     var texto=String(trecho||"").trim();
     var tamanho=64, linhas=[];
-    while(tamanho>=34){
+    while(true){
       ctx.font=fonteTrecho(opcoes.fonte,tamanho);
       linhas=quebrarLinhas(ctx,texto,W-220);
-      if(linhas.length*(tamanho*1.46)<=500) break;
-      tamanho-=5;
+      if(linhas.length*(tamanho*1.46)<=500||tamanho<=34) break;
+      tamanho=Math.max(34,tamanho-5);
     }
     if(linhas.length*(tamanho*1.46)>500){
-      var maxLinhas=Math.max(3,Math.floor(500/(tamanho*1.46)));
+      var maxLinhas=Math.max(1,Math.floor(500/(tamanho*1.46)));
       linhas=linhas.slice(0,maxLinhas);
-      linhas[maxLinhas-1]=linhas[maxLinhas-1].replace(/\s*\S*$/,"")+"\u2026";
+      var ultima=linhas[maxLinhas-1].replace(/[\s,;:]+$/,"");
+      while(ultima&&ctx.measureText(ultima+"\u2026").width>W-220&&/\s/.test(ultima)){
+        ultima=ultima.replace(/\s+\S+$/,"").replace(/[\s,;:]+$/,"");
+      }
+      linhas[maxLinhas-1]=ultima+"\u2026";
     }
     ctx.fillStyle=tema.texto;
     ctx.font=fonteTrecho(opcoes.fonte,tamanho);
-    var y=430+((500-linhas.length*tamanho*1.46)/2)+tamanho;
+    var alturaBloco=linhas.length*tamanho*1.46;
+    var y=Math.max(430+tamanho,430+((500-alturaBloco)/2)+tamanho);
     linhas.forEach(function(l){ ctx.fillText(l,W/2,y); y+=tamanho*1.46; });
     /* capa do livro no canto inferior direito */
     var capaX=W-110-190, capaY=H-90-285, capaW=190, capaH=285;
@@ -23070,13 +23080,12 @@ function arcusPodePersistirContagem(leituraCompleta){
       var ctx=document.createElement("canvas").getContext("2d");
       var t=String(texto||"").trim();
       var tamanho=64, linhas=[];
-      while(tamanho>=34){
+      while(true){
         ctx.font=fonteTrecho(fonte,tamanho);
         linhas=quebrarLinhas(ctx,t,1080-220);
-        if(linhas.length*(tamanho*1.46)<=500) break;
-        tamanho-=5;
+        if(linhas.length*(tamanho*1.46)<=500||tamanho<=34) break;
+        tamanho=Math.max(34,tamanho-5);
       }
-      if(tamanho<34) tamanho=34;
       resultado.tamanho=tamanho;
       resultado.linhas=linhas.length;
       resultado.cabe=linhas.length*(tamanho*1.46)<=500;
