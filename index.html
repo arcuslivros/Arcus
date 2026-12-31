@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 09:45";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 09:57";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -10021,10 +10021,41 @@ telaPerfilAutora = async nick => {
 
   /* ---------- tempo minimo por pagina: virar rapido nao conta ---------- */
   let chavePaginaAtual = "", paginaDesde = 0, timerPaginaContada = null;
+  /* trava unica (decisao 31/12/2026): a posicao do Continuar lendo
+     e a ultima pagina CONFIRMADA como lida (20s nela), nunca a
+     pagina so folheada. Folhear rapido nao conta pagina nem move
+     a posicao; fechar no meio de uma pagina volta pra confirmada
+     anterior. O marcador nunca volta pra tras (reler nao encolhe). */
+  function sincronizarTelaLeitor(livro){
+    /* a tela salva pra restauracao acompanha o marcador confirmado,
+       senao reabrir o app voltava pra pagina folheada. Convidada e
+       obra propria nao tem progresso: tela delas fica como esta. */
+    try{
+      const uidPos=(typeof usuarioAtual!=="undefined"&&usuarioAtual)?usuarioAtual.uid:"";
+      if(!uidPos||!livro||livro.autorUid===uidPos) return;
+      if(typeof ehConvidada==="function"&&ehConvidada()) return;
+      if(typeof telaAtual==="undefined"||!telaAtual
+         ||telaAtual.tipo!=="leitor"
+         ||String(telaAtual.id)!==String(livro.id)) return;
+      const pos=progresso[livro.id];
+      telaAtual.capitulo=pos?pos[0]:1;
+      telaAtual.pagina=pos?pos[1]:0;
+      if(typeof salvarTela==="function") salvarTela();
+    }catch(e){}
+  }
+  function avancarPosicaoConfirmada(livro, cap, pag){
+    const atual=progresso[livro.id];
+    if(!atual || cap>atual[0] || (cap===atual[0]&&pag>=atual[1])){
+      progresso[livro.id]=[cap,pag,Date.now()];
+      progresso._ultimo=livro.id;
+    }
+    sincronizarTelaLeitor(livro);
+  }
   function contarPaginaAposPermanencia(livro, cap, pag){
     /* ficou 20s na pagina: conta UMA vez (mesma chave do virar),
-       mesmo fechando sem virar; posicao avanca pra proxima pagina
-       sem nunca voltar o marcador de quem ja estava adiante */
+       mesmo fechando sem virar; a posicao avanca pra ESTA pagina
+       confirmada, sem nunca voltar o marcador de quem ja estava
+       adiante */
     try{
       const uidPag=(typeof usuarioAtual!=="undefined"&&usuarioAtual)?usuarioAtual.uid:"";
       if(!uidPag || livro.autorUid===uidPag) return;
@@ -10041,18 +10072,7 @@ telaPerfilAutora = async nick => {
       const baseLidas=Math.max(livro.lidas||0,(noCatalogo&&noCatalogo.lidas)||0);
       livro.lidas = Math.min(livro.paginas||9999, baseLidas+1);
       if(noCatalogo&&noCatalogo!==livro) noCatalogo.lidas=livro.lidas;
-      let prox=[cap,pag];
-      try{
-        const totalPagCap=paginasDoCapitulo(livro,cap).length;
-        if(pag+1<totalPagCap) prox=[cap,pag+1];
-        else if(cap<(livro.total||livro.capitulos||1)) prox=[cap+1,0];
-      }catch(e){}
-      const atual=progresso[livro.id];
-      if(!atual || prox[0]>atual[0]
-         ||(prox[0]===atual[0]&&prox[1]>=atual[1])){
-        progresso[livro.id]=[prox[0],prox[1],Date.now()];
-        progresso._ultimo=livro.id;
-      }
+      avancarPosicaoConfirmada(livro,cap,pag);
       sincronizar();
       try{ salvarLocal(); }catch(e){}
     }catch(e){}
@@ -10074,16 +10094,16 @@ telaPerfilAutora = async nick => {
       }, Math.max(0,restante));
     }
   };
-  function registrarPosicaoAtual(livro){
-    /* posicao (Continuar/Estante) e onde ela ESTA, mesmo folheando
-       rapido ou pulando pro capitulo 2; pagina LIDA/pagamento
-       continua so com 20s. Sem isto, ler o cap.2 e sair voltava
-       pro marcador velho. Obra propria nao grava progresso. */
+  function registrarPosicaoAtual(livro, cap, pag){
+    /* posicao (Continuar/Estante) so avanca pra pagina confirmada
+       como lida (20s), na mesma trava da contagem: quem chama passa
+       a pagina de ORIGEM ja contada, nunca o destino folheado.
+       Obra propria nao grava progresso. */
     try{
       const uidPos=(typeof usuarioAtual!=="undefined"&&usuarioAtual)?usuarioAtual.uid:"";
       if(!uidPos||!livro||livro.autorUid===uidPos) return;
-      progresso[livro.id]=[capituloAtual,paginaAtual,Date.now()];
-      progresso._ultimo=livro.id;
+      if(typeof ehConvidada==="function"&&ehConvidada()) return;
+      avancarPosicaoConfirmada(livro,cap,pag);
       sincronizar();
       try{ salvarLocal(); }catch(e){}
     }catch(e){}
@@ -10109,27 +10129,35 @@ telaPerfilAutora = async nick => {
         conjuntos.forEach(c=>c.add(chave));
         try{ await virarPaginaPag(dir); }
         finally{ conjuntos.forEach(c=>c.delete(chave)); }
-        if(livroAtual===livroOrigem
-           &&(capituloAtual!==capOrigem||paginaAtual!==pagOrigem))
-          registrarPosicaoAtual(livroAtual);
+        /* folheou rapido: nem a pagina conta, nem a posicao move.
+           A tela salva volta pro marcador confirmado (a camada de
+           restauracao gravou o destino folheado durante a virada) */
+        sincronizarTelaLeitor(livroOrigem);
         return;
       }
       await virarPaginaPag(dir);
-      /* estado unico: posicao avanca SO junto com a pagina contada
-         e so se a virada aconteceu de verdade (download falhou =
-         pagina nao avancou = posicao nao avanca);
-         obra propria nao grava progresso nem "continuar lendo" */
+      /* leu de verdade (20s na origem): a posicao avanca pra pagina
+         de ORIGEM confirmada, junto com a contagem -- nunca pro
+         destino, que ainda nao foi lido. So registra se a origem
+         foi contada de verdade (virada aconteceu ou a permanencia
+         ja tinha contado); obra propria/convidada nao grava. */
       const virou = livroAtual===livroOrigem
         &&(capituloAtual!==capOrigem||paginaAtual!==pagOrigem);
-      if(virou) registrarPosicaoAtual(livroAtual);
-      else { sincronizar(); try{ salvarLocal(); }catch(e){} }
+      let origemContada=virou;
+      if(!origemContada){
+        try{ carregarProgressoContado();
+          origemContada=progressoContado.has(chave); }catch(e){}
+      }
+      if(origemContada) registrarPosicaoAtual(livroOrigem,capOrigem,pagOrigem);
+      else { sincronizarTelaLeitor(livroOrigem);
+        sincronizar(); try{ salvarLocal(); }catch(e){} }
       return;
     }
-    const livroAntes=livroAtual, capAntes=capituloAtual, pagAntes=paginaAtual;
+    const livroAntes=livroAtual;
     await virarPaginaPag(dir);
-    if(livroAtual===livroAntes
-       &&(capituloAtual!==capAntes||paginaAtual!==pagAntes))
-      registrarPosicaoAtual(livroAtual);
+    /* voltar pagina nao move o marcador (nem pra tras, nem pra
+       pagina nao confirmada): tela salva segue o confirmado */
+    if(livroAntes) sincronizarTelaLeitor(livroAntes);
   };
 })();
 </script>
