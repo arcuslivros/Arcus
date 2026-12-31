@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 09:57";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 10:10";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -661,6 +661,7 @@ async function criarContaEmail(destino){
        dela, nao com padrao Leitor(a) sem data */
     try{ localStorage.setItem("arcus_cadastro_pendente",JSON.stringify(
       {email,nome:nomeDigitado,usuario:usuarioDigitado,dataNascimento:nascimentoDigitado})); }catch(e){}
+    try{ await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); }catch(e){}
     const cred = await auth.createUserWithEmailAndPassword(email, senha);
     contaAuthCriada=true;
     if(window.__arcusPrepararConta) __arcusPrepararConta(cred.user.uid);
@@ -937,6 +938,7 @@ async function entrarAdmin(){
   }
   loginEmAndamento=true; travarBotoesLogin(true);
   try{
+    try{ await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); }catch(e){}
     const cred = await auth.signInWithEmailAndPassword(email, senha);
     if(!ehAdminDe(cred.user)){ toast(ADMINS.includes(cred.user.email)
       ? "Confirme o e-mail desta conta administradora antes de entrar"
@@ -1002,6 +1004,7 @@ async function sairConta(){
 let sessaoRestaurada = false;
 const bootAuthEm = Date.now();
 let timerLoginBoot = null;
+let pollSessaoBoot = null;
 function temSessaoSalvaArcus(){
   try{ return !!localStorage.getItem("arcus_ultima_conta"); }catch(e){ return false; }
 }
@@ -1011,51 +1014,76 @@ let premiumJaAssinou = false; /* historico real, nao acesso admin */
 let premiumRevogado = false;
 let escutaBloqueioUid = "", cancelarEscutaBloqueio = null;
 let geracaoAuth=0;
-if(auth) auth.onAuthStateChanged(async u=>{
+function pararEsperaSessaoArcus(){
+  clearTimeout(timerLoginBoot); timerLoginBoot=null;
+  if(pollSessaoBoot){ clearInterval(pollSessaoBoot); pollSessaoBoot=null; }
+}
+function encerrarSessaoNaTelaArcus(){
+  usuarioAtual=null; ehAdmin=false; plano="gratis";
+  window.__ultimoAcessoGravado="";
+}
+/* null transitorio nao desloga (31/12: tela de login presa
+   mesmo saindo e entrando de novo, sessao viva por tras).
+   Com pista de sessao neste aparelho, espera a sessao real
+   voltar conferindo auth.currentUser durante a graca (mesmo
+   padrao do sessaoSuporte) e reentra se ela aparecer; so
+   expulsa pro login quando o prazo vence sem sessao.
+   usuarioAtual fica intacto durante a espera, pra navegacao
+   (voltar do leitor) nao pintar tela de deslogado. */
+function esperarSessaoOuLoginArcus(prazoMs){
+  pararEsperaSessaoArcus();
+  const conferir=()=>{
+    const real=(auth&&auth.currentUser&&auth.currentUser.uid)?auth.currentUser:null;
+    if(!real) return false;
+    pararEsperaSessaoArcus();
+    /* sessao viva mas tela fora do app (login preso): reentra
+       pelo mesmo fluxo do evento de auth, que pode nao
+       disparar de novo pra mesma sessao */
+    if(!dentroDoApp) tratarMudancaAuthArcus(real);
+    else usuarioAtual=real;
+    return true;
+  };
+  if(conferir()) return;
+  pollSessaoBoot=setInterval(conferir,250);
+  timerLoginBoot=setTimeout(()=>{
+    pararEsperaSessaoArcus();
+    if(conferir()) return;
+    const estavaDentro=dentroDoApp, jaRestaurou=sessaoRestaurada;
+    dentroDoApp=false; sessaoRestaurada=true;
+    encerrarSessaoNaTelaArcus();
+    /* ja estava na tela de login: nao repinta, senao apaga
+       o que a pessoa esta digitando */
+    if(estavaDentro||!jaRestaurou) telaEntradaInicial();
+  },Math.max(0,prazoMs));
+}
+async function tratarMudancaAuthArcus(u){
   const minhaGeracao=++geracaoAuth;
   if(!u || !usuarioAtual || usuarioAtual.uid!==u.uid){
     try{ if(typeof limparCacheGestaoArcus==="function") limparCacheGestaoArcus(); }catch(e){}
   }
-  usuarioAtual = u;
   if(!u){
     if(cancelarEscutaBloqueio){ try{ cancelarEscutaBloqueio(); }catch(e){}
       cancelarEscutaBloqueio=null; escutaBloqueioUid=""; }
-    ehAdmin = false; plano = "gratis"; window.__ultimoAcessoGravado="";
     if(window.__arcusOfflineFantasma && dentroDoApp) return; /* leitura offline nao expulsa */
-    /* boot/update com sessao salva: o 1o disparo pode vir null
-       transitorio e o usuario chega segundos depois (visto no
-       celular: bem-vindo ~3s e entrou sozinho). Com pista de
-       sessao neste aparelho, segura SO o carregando ate 6s do
-       boot; deslogado de verdade (sair apaga a pista) cai no
-       login na hora, e quem ja estava dentro idem. */
-    if(!dentroDoApp && !sessaoRestaurada && temSessaoSalvaArcus()
-       && Date.now()-bootAuthEm<15000){
-      clearTimeout(timerLoginBoot);
-      timerLoginBoot=setTimeout(()=>{
-        if(!usuarioAtual && !dentroDoApp){
-          sessaoRestaurada = true; telaEntradaInicial();
-        }
-      }, Math.max(0,15000-(Date.now()-bootAuthEm)));
-      return;
-    }
-    /* null transitorio com app aberto (reload/update/token)
-       nao expulsa: espera sessao voltar; sair explicito idem nao */
-    if(dentroDoApp && !window.__arcusSaindo && temSessaoSalvaArcus()){
-      clearTimeout(timerLoginBoot);
-      timerLoginBoot=setTimeout(()=>{
-        if(!usuarioAtual && dentroDoApp && !window.__arcusSaindo && !ehConvidada()){
-          dentroDoApp=false; sessaoRestaurada=true; telaEntradaInicial();
-        }
-      },15000);
-      return;
-    }
     if(ehConvidada()) return; /* convidada ja esta dentro, sem conta */
+    /* com pista de sessao, todo null espera a sessao real:
+       boot restaurando, app aberto e ate login ja pintado
+       (estado que antes nao fazia nada e prendia na tela).
+       Sair explicito apaga a pista e cai direto abaixo. */
+    if(!window.__arcusSaindo && temSessaoSalvaArcus()){
+      const prazo=(!dentroDoApp&&!sessaoRestaurada)
+        ? 15000-(Date.now()-bootAuthEm) : 15000;
+      esperarSessaoOuLoginArcus(prazo);
+      return;
+    }
+    encerrarSessaoNaTelaArcus();
     if(dentroDoApp || !sessaoRestaurada){ dentroDoApp = false; sessaoRestaurada = true; telaEntradaInicial(); }
     return;
   }
+  usuarioAtual = u;
   sessaoRestaurada = true;
   modoConvidada = false; /* sessao real manda: convidada acabou */
-  clearTimeout(timerLoginBoot);
+  pararEsperaSessaoArcus();
   /* cadastro por e-mail em andamento: quem conduz e
      criarContaEmail (grava usuarios+data e entra). Rodar o
      fluxo de sessao aqui no meio lia o doc ainda inexistente
@@ -1147,7 +1175,8 @@ if(auth) auth.onAuthStateChanged(async u=>{
   try{ if(u.emailVerified&&window.__arcusLimiteTeste
       &&localStorage.getItem("arcus_convite_pendente"))
     window.__arcusLimiteTeste.confirmarIndicacao(u.uid); }catch(e){}
-});
+}
+if(auth) auth.onAuthStateChanged(u=>{ tratarMudancaAuthArcus(u); });
 
 let linkObraAberto = false;
 /* preferencias reais: +18 e offline, por conta neste aparelho */
@@ -4642,7 +4671,16 @@ if(auth){
     if(dentroDoApp){ if(destino==="premium" && !jaProcessado) telaAssinar(); return; }
     entrarApp(); if(destino==="premium" && !jaProcessado) telaAssinar();
   }).catch(e=>{ if(e&&e.code) erroAuth(e); });
-  setTimeout(()=>{ if(!sessaoRestaurada && !auth.currentUser){ sessaoRestaurada = true; telaEntradaInicial(); } }, 10000);
+  /* rede de seguranca se o evento de auth nunca disparar:
+     mesmo prazo de 15s do handler (antes pintava login aos
+     10s com a sessao ainda restaurando) e, se a sessao real
+     ja existir, reentra em vez de pintar login */
+  setTimeout(()=>{
+    if(sessaoRestaurada||dentroDoApp) return;
+    const real=(auth&&auth.currentUser&&auth.currentUser.uid)?auth.currentUser:null;
+    if(real){ tratarMudancaAuthArcus(real); return; }
+    sessaoRestaurada=true; encerrarSessaoNaTelaArcus(); telaEntradaInicial();
+  },15000);
 } else {
   telaEntradaInicial();
 }
