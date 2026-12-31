@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 09:25";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 09:45";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -290,7 +290,7 @@ input, textarea, [contenteditable] { -webkit-user-select:text; user-select:text;
   </button>
 </header>
 
-<div id="splash-arcus" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:linear-gradient(180deg,#2a1454,#17102b)"><div style="font-family:'Playfair Display',serif;font-size:54px;font-weight:800;color:#fff">Arc<span style="background:linear-gradient(90deg,#fde68a,#f9a8d4,#c4b5fd,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent">us</span></div><svg class="arcus-infinito" viewBox="-12 8 124 84" width="132" height="90" aria-hidden="true"><path d="M50 50 C50 32 66 20 80 20 C95 20 104 33 104 50 C104 67 95 80 80 80 C66 80 50 68 50 50 C50 32 34 20 20 20 C5 20 -4 33 -4 50 C-4 67 5 80 20 80 C34 80 50 68 50 50 Z" fill="none" stroke="#8b5cf6" stroke-width="5" stroke-linecap="round" opacity="0.95"/><circle r="11" fill="#e879f9" opacity="0.35"><animateMotion dur="2.2s" repeatCount="indefinite" path="M50 50 C50 32 66 20 80 20 C95 20 104 33 104 50 C104 67 95 80 80 80 C66 80 50 68 50 50 C50 32 34 20 20 20 C5 20 -4 33 -4 50 C-4 67 5 80 20 80 C34 80 50 68 50 50 Z"/></circle><circle r="6" fill="#f0abfc" stroke="#d946ef" stroke-width="2"><animateMotion dur="2.2s" repeatCount="indefinite" path="M50 50 C50 32 66 20 80 20 C95 20 104 33 104 50 C104 67 95 80 80 80 C66 80 50 68 50 50 C50 32 34 20 20 20 C5 20 -4 33 -4 50 C-4 67 5 80 20 80 C34 80 50 68 50 50 Z"/></circle></svg><p style="margin:0;color:#e9e2ff;font-weight:800">Carregando...</p></div><main id="app"><div class="girando"></div></main>
+<div id="splash-arcus" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:linear-gradient(180deg,#2a1454,#17102b)"><div style="font-family:'Playfair Display',serif;font-size:54px;font-weight:800;color:#fff">Arc<span style="background:linear-gradient(90deg,#fde68a,#f9a8d4,#c4b5fd,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent">us</span></div><svg class="arcus-infinito" viewBox="-10 4 140 72" width="168" height="86" aria-hidden="true"><path d="M60 40 C74 18 96 12 108 20 C120 28 120 52 108 60 C96 68 74 62 60 40 C46 18 24 12 12 20 C0 28 0 52 12 60 C24 68 46 62 60 40 Z" fill="none" stroke="#8b5cf6" stroke-width="5" stroke-linecap="round" opacity="0.95"/><circle r="11" fill="#e879f9" opacity="0.35"><animateMotion dur="2.2s" repeatCount="indefinite" path="M60 40 C74 18 96 12 108 20 C120 28 120 52 108 60 C96 68 74 62 60 40 C46 18 24 12 12 20 C0 28 0 52 12 60 C24 68 46 62 60 40 Z"/></circle><circle r="6" fill="#f0abfc" stroke="#d946ef" stroke-width="2"><animateMotion dur="2.2s" repeatCount="indefinite" path="M60 40 C74 18 96 12 108 20 C120 28 120 52 108 60 C96 68 74 62 60 40 C46 18 24 12 12 20 C0 28 0 52 12 60 C24 68 46 62 60 40 Z"/></circle></svg><p style="margin:0;color:#e9e2ff;font-weight:800">Carregando...</p></div><main id="app"><div class="girando"></div></main>
 <script>try{var __h=sessionStorage.getItem("arcus_html");if(__h&&/Gestão do Arcus|g-codigos|g-denuncias|g-pagamentos|Denúncias recebidas|Contas cadastradas|← Gestão|← Arquivos lançados|data-gestao-revisao|data-perfil-oficial-gestao/.test(__h)){sessionStorage.removeItem("arcus_html");__h=null;}if(__h&&__h.length<300000&&__h.indexOf("carregando-perfil")<0){window.__htmlRestaurado=true;document.getElementById("app").innerHTML=__h;var __t=sessionStorage.getItem("arcus_topo");if(__t!==null)document.getElementById("topo").style.display=__t;var __y=+sessionStorage.getItem("arcus_y")||0;if(__y)window.scrollTo(0,__y);}}catch(e){}</script>
 
 <nav class="nav" id="nav" style="display:none">
@@ -22694,9 +22694,9 @@ function arcusPodePersistirContagem(leituraCompleta){
   /* ---------- 1: infinito roxo, pontinho neon circulando no oito ----------
      So na tela de carregamento (splash + overlay unico). O spinner
      global .girando dos botoes/listas continua igual. */
-  var CAMINHO_INFINITO = "M50 50 C50 32 66 20 80 20 C95 20 104 33 104 50 C104 67 95 80 80 80 C66 80 50 68 50 50 C50 32 34 20 20 20 C5 20 -4 33 -4 50 C-4 67 5 80 20 80 C34 80 50 68 50 50 Z";
+  var CAMINHO_INFINITO = "M60 40 C74 18 96 12 108 20 C120 28 120 52 108 60 C96 68 74 62 60 40 C46 18 24 12 12 20 C0 28 0 52 12 60 C24 68 46 62 60 40 Z";
   function htmlInfinito(){
-    return '<svg class="arcus-infinito" viewBox="-12 8 124 84" width="132" height="90" aria-hidden="true">'
+    return '<svg class="arcus-infinito" viewBox="-10 4 140 72" width="168" height="86" aria-hidden="true">'
       + '<path d="'+CAMINHO_INFINITO+'" fill="none" stroke="#8b5cf6" stroke-width="5" stroke-linecap="round" opacity="0.95"/>'
       + '<circle r="11" fill="#e879f9" opacity="0.35"><animateMotion dur="2.2s" repeatCount="indefinite" path="'+CAMINHO_INFINITO+'"/></circle>'
       + '<circle r="6" fill="#f0abfc" stroke="#d946ef" stroke-width="2"><animateMotion dur="2.2s" repeatCount="indefinite" path="'+CAMINHO_INFINITO+'"/></circle>'
@@ -22839,15 +22839,20 @@ function arcusPodePersistirContagem(leituraCompleta){
 
   /* ---------- 3: imagem de trecho pra compartilhar ---------- */
   function quebrarLinhas(ctx, texto, larguraMax){
-    var palavras=String(texto||"").trim().split(/\s+/).filter(Boolean);
-    var linhas=[], atual="";
-    palavras.forEach(function(p){
-      var tentativa=atual?atual+" "+p:p;
-      if(ctx.measureText(tentativa).width>larguraMax&&atual){
-        linhas.push(atual); atual=p;
-      }else atual=tentativa;
+    /* preserva as quebras de paragrafo: cada paragrafo quebra
+       as proprias linhas, sem juntar tudo num bloco so */
+    var linhas=[];
+    String(texto||"").split(/\n+/).forEach(function(paragrafo){
+      var palavras=paragrafo.trim().split(/\s+/).filter(Boolean);
+      var atual="";
+      palavras.forEach(function(p){
+        var tentativa=atual?atual+" "+p:p;
+        if(ctx.measureText(tentativa).width>larguraMax&&atual){
+          linhas.push(atual); atual=p;
+        }else atual=tentativa;
+      });
+      if(atual) linhas.push(atual);
     });
-    if(atual) linhas.push(atual);
     return linhas;
   }
   function desenharImagemTrecho(canvas, trecho, titulo, autora){
@@ -22918,18 +22923,42 @@ function arcusPodePersistirContagem(leituraCompleta){
     ctx.fillText("@arcus.app · Toda história tem um arco ✨",W/2,1326);
     return canvas;
   }
+  /* o trecho cabe bonito na imagem? mesma conta do desenho:
+     fonte de 64 ate 34, area de 560px de altura. Bonito =
+     cabe sem encolher abaixo de 44; cabe = cabe nem que seja
+     na fonte minima (senao o desenho corta o final). */
+  function avaliarTrechoImagem(texto){
+    var resultado={cabe:true,bonito:true,tamanho:64,linhas:0};
+    try{
+      var ctx=document.createElement("canvas").getContext("2d");
+      var t=String(texto||"").trim();
+      var tamanho=64, linhas=[];
+      while(tamanho>=34){
+        ctx.font="italic 600 "+tamanho+"px Georgia,serif";
+        linhas=quebrarLinhas(ctx,t,1080-220);
+        if(linhas.length*(tamanho*1.42)<=560) break;
+        tamanho-=5;
+      }
+      if(tamanho<34) tamanho=34;
+      resultado.tamanho=tamanho;
+      resultado.linhas=linhas.length;
+      resultado.cabe=linhas.length*(tamanho*1.42)<=560;
+      resultado.bonito=resultado.cabe&&tamanho>=44;
+    }catch(e){}
+    return resultado;
+  }
   function textoPaginaAtual(){
     var pagina=document.getElementById("pagina-livro");
     if(!pagina) return "";
     var ps=pagina.querySelectorAll("p");
     var partes=[];
     ps.forEach(function(p){
-      var t=(p.textContent||"").trim();
+      var t=(p.textContent||"").replace(/\s+/g," ").trim();
       if(t&&!/^—\s*\d+\s*—$/.test(t)) partes.push(t);
     });
-    var texto=partes.join(" ").replace(/\s+/g," ").trim();
-    if(texto.length>340) texto=texto.slice(0,337).trim()+"…";
-    return texto;
+    /* pagina inteira, com as quebras de paragrafo: quem escolhe
+       o trecho e a leitora, apagando o que nao quer */
+    return partes.join("\n\n");
   }
   window.abrirCompartilharTrecho=function(){
     try{
@@ -22942,8 +22971,12 @@ function arcusPodePersistirContagem(leituraCompleta){
       modal.style.cssText="position:fixed;inset:0;z-index:10005;background:rgba(10,5,24,.88);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto";
       modal.innerHTML='<div style="background:#1d0f3d;border:1px solid rgba(196,181,253,.35);border-radius:20px;padding:18px;width:min(430px,100%);color:#fff">'
         +'<h3 style="margin:0 0 4px">Compartilhar trecho</h3>'
-        +'<p style="margin:0 0 12px;color:#cfc4f5;font-size:13.5px;line-height:1.45">Edita o trecho se quiser e posta a imagem onde tu quiser — Stories, X, TikTok.</p>'
-        +'<textarea id="trecho-texto" rows="4" maxlength="420" style="width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(196,181,253,.4);background:rgba(255,255,255,.06);color:#fff;padding:12px;font-size:15px;line-height:1.5"></textarea>'
+        +'<p style="margin:0 0 12px;color:#cfc4f5;font-size:13.5px;line-height:1.45">Trouxemos a página inteira: apaga o que não quiser e deixa só a frase marcante. Depois posta a imagem onde tu quiser — Stories, X, TikTok.</p>'
+        +'<textarea id="trecho-texto" rows="8" maxlength="1200" style="width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(196,181,253,.4);background:rgba(255,255,255,.06);color:#fff;padding:12px;font-size:15px;line-height:1.5"></textarea>'
+        +'<div style="display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:12.5px">'
+        +'<span id="trecho-aviso" style="color:#fda4af;line-height:1.4"></span>'
+        +'<span id="trecho-contador" style="color:#cfc4f5;white-space:nowrap"></span>'
+        +'</div>'
         +'<canvas id="trecho-canvas" style="width:100%;border-radius:14px;margin-top:12px;display:block"></canvas>'
         +'<div style="display:flex;gap:10px;margin-top:14px">'
         +'<button class="btn" id="trecho-compartilhar" style="flex:1">Compartilhar</button>'
@@ -22954,13 +22987,27 @@ function arcusPodePersistirContagem(leituraCompleta){
       document.body.appendChild(modal);
       var campo=modal.querySelector("#trecho-texto");
       var canvas=modal.querySelector("#trecho-canvas");
+      var contador=modal.querySelector("#trecho-contador");
+      var aviso=modal.querySelector("#trecho-aviso");
       campo.value=textoPaginaAtual();
+      function atualizarContador(){
+        var n=campo.value.length;
+        if(contador) contador.textContent=n+" / 1200";
+        if(aviso){
+          var av=avaliarTrechoImagem(campo.value);
+          aviso.textContent=!av.cabe
+            ?"Trecho longo: a imagem vai cortar o final. Apaga um pouco pra caber."
+            :(!av.bonito&&n?"Trecho longo: a letra vai ficar pequena na imagem.":"");
+        }
+      }
       function redesenhar(){
         desenharImagemTrecho(canvas,campo.value,l.titulo,l.autora);
       }
+      atualizarContador();
       redesenhar();
       var timer=null;
       campo.addEventListener("input",function(){
+        atualizarContador();
         clearTimeout(timer); timer=setTimeout(redesenhar,180);
       });
       modal.querySelector("#trecho-fechar").onclick=function(){ modal.remove(); };
@@ -23026,6 +23073,7 @@ function arcusPodePersistirContagem(leituraCompleta){
     montarBackupTexto:montarBackupTexto,
     quebrarLinhas:quebrarLinhas,
     desenharImagemTrecho:desenharImagemTrecho,
+    avaliarTrechoImagem:avaliarTrechoImagem,
     textoPaginaAtual:textoPaginaAtual
   };
 })();
