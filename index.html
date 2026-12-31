@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-30 13:07";</script>
+<script>window.ARCUS_VERSAO = "2026-12-30 20:18";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -6737,7 +6737,13 @@ atualizarBusca = () => {
     clearTimeout(buscaPessoasTimer);
     const geracaoBusca=window.__geracaoBuscaPessoas;
     buscaPessoasTimer = setTimeout(async () => {
-      const pessoas = (await buscarPessoas(q)).filter(p=>p.usuario.toLowerCase().startsWith(q));
+      let pessoas;
+      try{ pessoas = (await buscarPessoas(q)).filter(p=>p.usuario.toLowerCase().startsWith(q)); }
+      catch(e){
+        if(geracaoBusca!==window.__geracaoBuscaPessoas) return;
+        if(caixaPessoas) caixaPessoas.innerHTML = '<p class="muted">Não consegui buscar agora. Confere tua conexão e tenta de novo.</p>';
+        return;
+      }
       if(geracaoBusca!==window.__geracaoBuscaPessoas) return; /* resposta velha nao pinta */
       if(caixaPessoas) caixaPessoas.innerHTML = pessoas.length
         ? `<div class="lista">${pessoas.map(p=>`
@@ -9537,8 +9543,7 @@ telaPerfilAutora = async nick => {
   /* --- 1b: busca deduplica por uid, mostrando so o @ atual (mais recente) --- */
   buscarPessoas = async q => {
     const porUid = new Map(), semUid = new Map(), nicksPerfis = new Set();
-    try{
-      /* @ legado com maiuscula tambem acha (prefixo capitalizado) */
+    /* @ legado com maiuscula tambem acha (prefixo capitalizado) */
       const qCap=q.charAt(0).toUpperCase()+q.slice(1);
       const consultas=[db.collection("perfis")
         .where("usuario",">=",q).where("usuario","<",q+"\uf8ff").limit(30).get()];
@@ -9547,20 +9552,38 @@ telaPerfilAutora = async nick => {
         .catch(()=>({forEach:()=>{}})));
       const snaps=await Promise.all(consultas);
       snaps.forEach(snap=>snap.forEach(d=>{
-        const p=d.data()||{}; if(p.atual===false) return; p.usuario = p.usuario || d.id;
+        const p=d.data()||{}; p.usuario = p.usuario || d.id;
         nicksPerfis.add((p.usuario||"").toLowerCase());
         if(p.uid){
           const ant = porUid.get(p.uid);
           const meuAtual = usuarioAtual && p.uid===usuarioAtual.uid && p.usuario===meuUsuario;
-          if(!ant || meuAtual || (p.atualizadoEm||0) > (ant.atualizadoEm||0)) porUid.set(p.uid,p);
+          /* atual:false sozinho e conta nova ainda nao confirmada
+             (reserva) e tem que aparecer; com @ atual do mesmo uid
+             na mesma busca, o atual ganha do apelido antigo */
+          const ganha = !ant
+            || (p.atual!==false && ant.atual===false)
+            || (p.atual===false) === (ant.atual===false)
+               && (meuAtual || (p.atualizadoEm||0) > (ant.atualizadoEm||0));
+          if(ganha) porUid.set(p.uid,p);
         } else semUid.set(p.usuario,p);
       }));
-    }catch(e){}
+    /* erro de leitura sobe pra tela avisar, nao vira "ninguem" */
     const achados = new Map();
     [...porUid.values(), ...semUid.values()].forEach(p=>{
       if((p.usuario||"").toLowerCase().includes(q) || (p.nome||"").toLowerCase().includes(q))
         achados.set(p.usuario,p);
     });
+    /* @ exato: leitura direta do doc, fora de prefixo/cache; acha
+       mesmo se a consulta por prefixo nao trouxer a pessoa */
+    if(![...achados.values()].some(p=>(p.usuario||"").toLowerCase()===q)
+       && /^[a-z0-9._-]+$/.test(q)){
+      const d = await db.collection("perfis").doc(q).get();
+      if(d && d.exists){
+        const p=d.data()||{}; p.usuario=p.usuario||d.id;
+        if(!p.uid || ![...achados.values()].some(x=>x.uid===p.uid))
+          achados.set(p.usuario,p);
+      }
+    }
     [...new Set(LIVROS.map(l=>l.autora))].forEach(nick=>{
       if(nick.toLowerCase().startsWith(q) && !nicksPerfis.has(nick.toLowerCase()) && !achados.has(nick))
         achados.set(nick,{usuario:nick,nome:"",foto:""});
