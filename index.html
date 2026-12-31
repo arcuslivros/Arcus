@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 11:20";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 11:28";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -256,7 +256,6 @@ button[aria-expanded="true"] .seta-gestao{transform:rotate(90deg)}
 #leitor-tela.cheia .muted{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.8)}
 
 #leitor-tela.cheia .linha, #leitor-tela.cheia .controles-pagina, #leitor-tela.cheia .card, #leitor-tela.cheia #btn-trecho-arcus{display:none !important}
-#btn-trecho-arcus{display:block;width:auto;margin:10px 0 0 auto;padding:8px 14px;min-height:40px;font-size:13px}
 #leitor-tela.cheia .pagina-livro{height:calc(100dvh - 70px)}
 .btn-minimizar{display:none}
 #leitor-tela.cheia .btn-minimizar{display:block;margin:0 0 8px auto;background:rgba(255,255,255,.08);color:#cfc4f5;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:6px 14px;font-size:12px;font-weight:700}
@@ -23340,6 +23339,7 @@ function arcusPodePersistirContagem(leituraCompleta){
       if(!controles) return;
       var b=document.createElement("button");
       b.id="btn-trecho-arcus"; b.className="btn sec";
+      b.style.cssText="width:100%;margin-top:12px";
       b.textContent="✨ Compartilhar trecho";
       b.onclick=function(){ window.abrirCompartilharTrecho(); };
       controles.parentNode.insertBefore(b,controles.nextSibling);
