@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 10:12";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 10:20";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -22921,94 +22921,165 @@ function arcusPodePersistirContagem(leituraCompleta){
     });
     return linhas;
   }
-  function desenharImagemTrecho(canvas, trecho, titulo, autora){
+  /* temas da imagem de trecho (esboco aprovado pelo Henrique
+     em 31/12/2026): roxo da casa, preto elegante, creme
+     claro e rosa suave, com a capa do livro no canto */
+  var TEMAS_TRECHO={
+    roxo:{nome:"Roxo da casa",topo:"#2a1454",base:"#120726",texto:"#ffffff",
+      acento:"#f0abfc",arco:"#f9a8d4",titulo:"#fde082",rodape:"#c4b5fd",
+      estrela:"#ffffff",brilho:"rgba(217,70,239,0.28)"},
+    preto:{nome:"Preto elegante",topo:"#18181e",base:"#050508",texto:"#f5f0e6",
+      acento:"#d4af37",arco:"#d4af37",titulo:"#d4af37",rodape:"#b4afa5",
+      estrela:"#f5f0e6"},
+    creme:{nome:"Creme claro",topo:"#faf3e3",base:"#eedec1",texto:"#3a2a1a",
+      acento:"#7c3aed",arco:"#b4783c",titulo:"#5a3714",rodape:"#82694b",
+      estrela:"#b48c5a"},
+    rosa:{nome:"Rosa suave",topo:"#fce7f0",base:"#f6c4db",texto:"#5a1f3d",
+      acento:"#be185d",arco:"#db2777",titulo:"#831843",rodape:"#a05073",
+      estrela:"#be185d"}
+  };
+  function fonteTrecho(fonte,tamanho){
+    return fonte==="limpa"
+      ?"600 "+tamanho+"px Arial,sans-serif"
+      :"italic 600 "+tamanho+"px Georgia,serif";
+  }
+  function caminhoArredondado(ctx,x,y,w,h,r){
+    ctx.beginPath();
+    ctx.moveTo(x+r,y);
+    ctx.lineTo(x+w-r,y); ctx.arcTo(x+w,y,x+w,y+r,r);
+    ctx.lineTo(x+w,y+h-r); ctx.arcTo(x+w,y+h,x+w-r,y+h,r);
+    ctx.lineTo(x+r,y+h); ctx.arcTo(x,y+h,x,y+h-r,r);
+    ctx.lineTo(x,y+r); ctx.arcTo(x,y,x+r,y,r);
+    ctx.closePath();
+  }
+  function desenharImagemTrecho(canvas, trecho, titulo, autora, opcoes){
+    opcoes=opcoes||{};
+    var tema=TEMAS_TRECHO[opcoes.tema]||TEMAS_TRECHO.roxo;
+    var ehRoxo=tema===TEMAS_TRECHO.roxo;
     var W=1080,H=1350;
     canvas.width=W; canvas.height=H;
     var ctx=canvas.getContext("2d");
     var fundo=ctx.createLinearGradient(0,0,0,H);
-    fundo.addColorStop(0,"#2a1454"); fundo.addColorStop(0.55,"#1d0f3d");
-    fundo.addColorStop(1,"#120826");
+    fundo.addColorStop(0,tema.topo); fundo.addColorStop(1,tema.base);
     ctx.fillStyle=fundo; ctx.fillRect(0,0,W,H);
-    /* brilho roxo */
-    var brilho=ctx.createRadialGradient(W/2,430,60,W/2,430,640);
-    brilho.addColorStop(0,"rgba(217,70,239,0.28)");
-    brilho.addColorStop(1,"rgba(217,70,239,0)");
-    ctx.fillStyle=brilho; ctx.fillRect(0,0,W,H);
+    if(tema.brilho){
+      var brilho=ctx.createRadialGradient(W/2,430,60,W/2,430,640);
+      brilho.addColorStop(0,tema.brilho);
+      brilho.addColorStop(1,"rgba(217,70,239,0)");
+      ctx.fillStyle=brilho; ctx.fillRect(0,0,W,H);
+    }
     /* estrelas */
     var semente=42;
     function rnd(){ semente=(semente*1103515245+12345)%2147483648; return semente/2147483648; }
-    for(var i=0;i<70;i++){
-      ctx.globalAlpha=0.25+rnd()*0.65;
-      ctx.fillStyle=i%5?"#ffffff":"#f9a8d4";
+    for(var i=0;i<90;i++){
+      ctx.globalAlpha=0.24+rnd()*0.5;
+      ctx.fillStyle=tema.estrela;
       ctx.beginPath();
       ctx.arc(rnd()*W,rnd()*H,1+rnd()*2.4,0,Math.PI*2); ctx.fill();
     }
     ctx.globalAlpha=1;
     /* arco do Arcus */
-    var arco=ctx.createLinearGradient(140,0,W-140,0);
-    arco.addColorStop(0,"#fde68a"); arco.addColorStop(0.38,"#f9a8d4");
-    arco.addColorStop(0.7,"#c4b5fd"); arco.addColorStop(1,"#7dd3fc");
-    ctx.strokeStyle=arco; ctx.lineWidth=13; ctx.lineCap="round";
-    ctx.beginPath(); ctx.arc(W/2,470,330,Math.PI*1.08,Math.PI*1.92); ctx.stroke();
+    ctx.strokeStyle=tema.arco; ctx.lineWidth=14; ctx.lineCap="round";
+    ctx.beginPath(); ctx.arc(W/2,390,300,Math.PI,Math.PI*2); ctx.stroke();
     /* aspas */
-    ctx.fillStyle="#e879f9"; ctx.textAlign="center";
+    ctx.fillStyle=tema.acento; ctx.textAlign="center";
     ctx.font="800 150px Georgia,serif";
-    ctx.fillText("“",W/2,400);
-    /* trecho: fonte encolhe ate caber */
+    ctx.fillText("\u201c",W/2,355);
+    /* trecho: fonte encolhe ate caber na area de 500px */
     var texto=String(trecho||"").trim();
     var tamanho=64, linhas=[];
     while(tamanho>=34){
-      ctx.font="italic 600 "+tamanho+"px Georgia,serif";
+      ctx.font=fonteTrecho(opcoes.fonte,tamanho);
       linhas=quebrarLinhas(ctx,texto,W-220);
-      if(linhas.length*(tamanho*1.42)<=560) break;
+      if(linhas.length*(tamanho*1.46)<=500) break;
       tamanho-=5;
     }
-    if(linhas.length*(tamanho*1.42)>560){
-      var maxLinhas=Math.max(3,Math.floor(560/(tamanho*1.42)));
+    if(linhas.length*(tamanho*1.46)>500){
+      var maxLinhas=Math.max(3,Math.floor(500/(tamanho*1.46)));
       linhas=linhas.slice(0,maxLinhas);
-      linhas[maxLinhas-1]=linhas[maxLinhas-1].replace(/\s*\S*$/,"")+"…";
+      linhas[maxLinhas-1]=linhas[maxLinhas-1].replace(/\s*\S*$/,"")+"\u2026";
     }
-    ctx.fillStyle="#ffffff";
-    ctx.font="italic 600 "+tamanho+"px Georgia,serif";
-    var y=520+((560-linhas.length*tamanho*1.42)/2)+tamanho;
-    linhas.forEach(function(l){ ctx.fillText(l,W/2,y); y+=tamanho*1.42; });
-    /* titulo e autora */
-    ctx.fillStyle="#fde68a";
-    ctx.font="800 46px Georgia,serif";
-    var titLinhas=quebrarLinhas(ctx,String(titulo||""),W-260).slice(0,2);
-    var ty=1140;
-    titLinhas.forEach(function(l){ ctx.fillText(l,W/2,ty); ty+=56; });
+    ctx.fillStyle=tema.texto;
+    ctx.font=fonteTrecho(opcoes.fonte,tamanho);
+    var y=430+((500-linhas.length*tamanho*1.46)/2)+tamanho;
+    linhas.forEach(function(l){ ctx.fillText(l,W/2,y); y+=tamanho*1.46; });
+    /* capa do livro no canto inferior direito */
+    var capaX=W-110-190, capaY=H-90-285, capaW=190, capaH=285;
+    ctx.save();
+    ctx.shadowColor="rgba(0,0,0,0.45)"; ctx.shadowBlur=24; ctx.shadowOffsetY=12;
+    caminhoArredondado(ctx,capaX,capaY,capaW,capaH,18);
+    ctx.fillStyle=tema.base; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    caminhoArredondado(ctx,capaX,capaY,capaW,capaH,18);
+    ctx.clip();
+    if(opcoes.capaImg&&opcoes.capaImg.width){
+      var im=opcoes.capaImg, alvo=capaW/capaH, atual=im.width/im.height;
+      var sw,sh,sx=0,sy=0;
+      if(atual>alvo){ sh=im.height; sw=sh*alvo; sx=(im.width-sw)/2; }
+      else { sw=im.width; sh=sw/alvo; }
+      ctx.drawImage(im,sx,sy,sw,sh,capaX,capaY,capaW,capaH);
+    }else{
+      /* sem capa: cartao na cor do livro, como na vitrine */
+      ctx.fillStyle=/^#[0-9a-fA-F]{6}$/.test(opcoes.cor||"")?opcoes.cor:"#7c3aed";
+      ctx.fillRect(capaX,capaY,capaW,capaH);
+      ctx.fillStyle="#ffffff"; ctx.textAlign="left";
+      ctx.font="800 30px Georgia,serif";
+      var capaLinhas=quebrarLinhas(ctx,String(titulo||""),capaW-36).slice(0,5);
+      var cy=capaY+52;
+      capaLinhas.forEach(function(l){ ctx.fillText(l,capaX+18,cy); cy+=38; });
+    }
+    ctx.restore();
+    caminhoArredondado(ctx,capaX,capaY,capaW,capaH,18);
+    ctx.strokeStyle=tema.acento; ctx.lineWidth=4; ctx.stroke();
+    /* titulo e autora a esquerda da capa */
+    ctx.textAlign="left";
+    ctx.fillStyle=tema.titulo;
+    ctx.font="800 54px Georgia,serif";
+    var titLinhas=quebrarLinhas(ctx,String(titulo||""),640).slice(0,2);
+    var ty=titLinhas.length>1?1012:1068;
+    titLinhas.forEach(function(l){ ctx.fillText(l,90,ty); ty+=56; });
     if(autora){
-      ctx.fillStyle="#e9e2ff"; ctx.font="600 34px Arial,sans-serif";
-      ctx.fillText("por @"+String(autora).replace(/^@/,""),W/2,ty+6);
+      ctx.fillStyle=tema.texto; ctx.font="600 38px Arial,sans-serif";
+      ctx.fillText("por @"+String(autora).replace(/^@/,""),90,1143);
     }
-    /* rodape */
-    ctx.fillStyle="#ffffff"; ctx.font="800 44px Georgia,serif";
-    ctx.fillText("Arcus",W/2,1288);
-    ctx.fillStyle="#c4b5fd"; ctx.font="600 27px Arial,sans-serif";
-    ctx.fillText("@arcus.app · Toda história tem um arco ✨",W/2,1326);
+    /* rodape enxuto: Arcus + @arcus.app; a frase do arco
+       so no tema roxo da casa */
+    ctx.fillStyle=tema.texto; ctx.font="800 46px Georgia,serif";
+    ctx.fillText("Arcus",90,1218);
+    var rodape="@arcus.app"+(ehRoxo?" \u00b7 Toda hist\u00f3ria tem um arco":"");
+    ctx.fillStyle=tema.rodape; ctx.font="600 30px Arial,sans-serif";
+    ctx.fillText(rodape,90,1265);
+    var estrelaX=90+ctx.measureText(rodape).width+28, estrelaY=1255;
+    ctx.fillStyle=tema.acento;
+    ctx.beginPath();
+    ctx.moveTo(estrelaX,estrelaY-16); ctx.lineTo(estrelaX+5,estrelaY-5);
+    ctx.lineTo(estrelaX+16,estrelaY); ctx.lineTo(estrelaX+5,estrelaY+5);
+    ctx.lineTo(estrelaX,estrelaY+16); ctx.lineTo(estrelaX-5,estrelaY+5);
+    ctx.lineTo(estrelaX-16,estrelaY); ctx.lineTo(estrelaX-5,estrelaY-5);
+    ctx.closePath(); ctx.fill();
     return canvas;
   }
   /* o trecho cabe bonito na imagem? mesma conta do desenho:
-     fonte de 64 ate 34, area de 560px de altura. Bonito =
+     fonte de 64 ate 34, area de 500px de altura. Bonito =
      cabe sem encolher abaixo de 44; cabe = cabe nem que seja
      na fonte minima (senao o desenho corta o final). */
-  function avaliarTrechoImagem(texto){
+  function avaliarTrechoImagem(texto,fonte){
     var resultado={cabe:true,bonito:true,tamanho:64,linhas:0};
     try{
       var ctx=document.createElement("canvas").getContext("2d");
       var t=String(texto||"").trim();
       var tamanho=64, linhas=[];
       while(tamanho>=34){
-        ctx.font="italic 600 "+tamanho+"px Georgia,serif";
+        ctx.font=fonteTrecho(fonte,tamanho);
         linhas=quebrarLinhas(ctx,t,1080-220);
-        if(linhas.length*(tamanho*1.42)<=560) break;
+        if(linhas.length*(tamanho*1.46)<=500) break;
         tamanho-=5;
       }
       if(tamanho<34) tamanho=34;
       resultado.tamanho=tamanho;
       resultado.linhas=linhas.length;
-      resultado.cabe=linhas.length*(tamanho*1.42)<=560;
+      resultado.cabe=linhas.length*(tamanho*1.46)<=500;
       resultado.bonito=resultado.cabe&&tamanho>=44;
     }catch(e){}
     return resultado;
@@ -23043,6 +23114,18 @@ function arcusPodePersistirContagem(leituraCompleta){
         +'<span id="trecho-aviso" style="color:#fda4af;line-height:1.4"></span>'
         +'<span id="trecho-contador" style="color:#cfc4f5;white-space:nowrap"></span>'
         +'</div>'
+        +'<div style="margin-top:14px;font-size:12.5px;color:#cfc4f5">Tema da imagem</div>'
+        +'<div id="trecho-temas" style="display:flex;gap:8px;margin-top:6px">'
+        +'<button type="button" data-tema="roxo" style="flex:1;border-radius:12px;border:2px solid transparent;background:linear-gradient(160deg,#2a1454,#120726);color:#fff;padding:10px 2px;font-size:11.5px;cursor:pointer">Roxo da casa</button>'
+        +'<button type="button" data-tema="preto" style="flex:1;border-radius:12px;border:2px solid transparent;background:linear-gradient(160deg,#18181e,#050508);color:#f5f0e6;padding:10px 2px;font-size:11.5px;cursor:pointer">Preto elegante</button>'
+        +'<button type="button" data-tema="creme" style="flex:1;border-radius:12px;border:2px solid transparent;background:linear-gradient(160deg,#faf3e3,#eedec1);color:#3a2a1a;padding:10px 2px;font-size:11.5px;cursor:pointer">Creme claro</button>'
+        +'<button type="button" data-tema="rosa" style="flex:1;border-radius:12px;border:2px solid transparent;background:linear-gradient(160deg,#fce7f0,#f6c4db);color:#5a1f3d;padding:10px 2px;font-size:11.5px;cursor:pointer">Rosa suave</button>'
+        +'</div>'
+        +'<div style="margin-top:12px;font-size:12.5px;color:#cfc4f5">Fonte do trecho</div>'
+        +'<div id="trecho-fontes" style="display:flex;gap:8px;margin-top:6px">'
+        +'<button type="button" data-fonte="serifada" style="flex:1;border-radius:12px;border:2px solid transparent;background:rgba(255,255,255,.08);color:#fff;padding:9px 2px;font-size:13px;font-family:Georgia,serif;font-style:italic;cursor:pointer">Serifada itálica</button>'
+        +'<button type="button" data-fonte="limpa" style="flex:1;border-radius:12px;border:2px solid transparent;background:rgba(255,255,255,.08);color:#fff;padding:9px 2px;font-size:13px;font-family:Arial,sans-serif;cursor:pointer">Limpa</button>'
+        +'</div>'
         +'<canvas id="trecho-canvas" style="width:100%;border-radius:14px;margin-top:12px;display:block"></canvas>'
         +'<div style="display:flex;gap:10px;margin-top:14px">'
         +'<button class="btn" id="trecho-compartilhar" style="flex:1">Compartilhar</button>'
@@ -23056,19 +23139,60 @@ function arcusPodePersistirContagem(leituraCompleta){
       var contador=modal.querySelector("#trecho-contador");
       var aviso=modal.querySelector("#trecho-aviso");
       campo.value=textoPaginaAtual();
+      var temaTrecho="roxo", fonteTrechoSel="serifada";
+      try{
+        var temaSalvo=localStorage.getItem("arcus_trecho_tema");
+        if(temaSalvo&&TEMAS_TRECHO[temaSalvo]) temaTrecho=temaSalvo;
+        if(localStorage.getItem("arcus_trecho_fonte")==="limpa") fonteTrechoSel="limpa";
+      }catch(e){}
+      /* capa do livro: data URL desenha direto; https so com
+         CORS liberado, senao o canvas fica bloqueado pra
+         baixar/compartilhar e cai no cartao da cor do livro */
+      var capaImg=null;
+      if(l.capa&&/^(data:image\/|https:)/.test(l.capa)){
+        var imCapa=new Image();
+        if(/^https:/.test(l.capa)) imCapa.crossOrigin="anonymous";
+        imCapa.onload=function(){ capaImg=imCapa; redesenhar(); };
+        imCapa.onerror=function(){ capaImg=null; };
+        imCapa.src=l.capa;
+      }
       function atualizarContador(){
         var n=campo.value.length;
         if(contador) contador.textContent=n+" / 1200";
         if(aviso){
-          var av=avaliarTrechoImagem(campo.value);
+          var av=avaliarTrechoImagem(campo.value,fonteTrechoSel);
           aviso.textContent=!av.cabe
             ?"Este trecho é longo e o final não caberá na imagem. Apague um pouco do texto para que ele caiba por inteiro."
             :(!av.bonito&&n?"Este trecho é longo e a letra ficará pequena na imagem. Se quiser, apague um pouco do texto para facilitar a leitura.":"");
         }
       }
       function redesenhar(){
-        desenharImagemTrecho(canvas,campo.value,l.titulo,l.autora);
+        desenharImagemTrecho(canvas,campo.value,l.titulo,l.autora,
+          {tema:temaTrecho,fonte:fonteTrechoSel,capaImg:capaImg,cor:l.cor});
       }
+      function marcarSelecionados(){
+        modal.querySelectorAll("#trecho-temas button").forEach(function(b){
+          b.style.borderColor=b.getAttribute("data-tema")===temaTrecho?"#e879f9":"transparent";
+        });
+        modal.querySelectorAll("#trecho-fontes button").forEach(function(b){
+          b.style.borderColor=b.getAttribute("data-fonte")===fonteTrechoSel?"#e879f9":"transparent";
+        });
+      }
+      modal.querySelectorAll("#trecho-temas button").forEach(function(b){
+        b.onclick=function(){
+          temaTrecho=b.getAttribute("data-tema");
+          try{ localStorage.setItem("arcus_trecho_tema",temaTrecho); }catch(e){}
+          marcarSelecionados(); redesenhar();
+        };
+      });
+      modal.querySelectorAll("#trecho-fontes button").forEach(function(b){
+        b.onclick=function(){
+          fonteTrechoSel=b.getAttribute("data-fonte");
+          try{ localStorage.setItem("arcus_trecho_fonte",fonteTrechoSel); }catch(e){}
+          marcarSelecionados(); atualizarContador(); redesenhar();
+        };
+      });
+      marcarSelecionados();
       atualizarContador();
       redesenhar();
       var timer=null;
@@ -23139,6 +23263,7 @@ function arcusPodePersistirContagem(leituraCompleta){
     montarBackupTexto:montarBackupTexto,
     quebrarLinhas:quebrarLinhas,
     desenharImagemTrecho:desenharImagemTrecho,
+    TEMAS_TRECHO:TEMAS_TRECHO,
     avaliarTrechoImagem:avaliarTrechoImagem,
     textoPaginaAtual:textoPaginaAtual
   };
