@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 10:50";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 10:55";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -22921,9 +22921,11 @@ function arcusPodePersistirContagem(leituraCompleta){
     });
     return linhas;
   }
-  /* temas da imagem de trecho (esboco aprovado pelo Henrique
-     em 31/12/2026): roxo da casa, preto elegante, creme
-     claro e rosa suave, com a capa do livro no canto */
+  /* temas da imagem de trecho (esboco B4 aprovado pelo
+     Henrique em 31/12/2026): roxo da casa, preto elegante,
+     creme claro e rosa suave; cartao com a capa a esquerda
+     sem borda, titulo e autora ao lado, assinatura em duas
+     linhas e arco pequeno e discreto no topo */
   var TEMAS_TRECHO={
     roxo:{nome:"Roxo da casa",topo:"#2a1454",base:"#120726",texto:"#ffffff",
       acento:"#f0abfc",arco:"#f9a8d4",titulo:"#fde082",rodape:"#c4b5fd",
@@ -22962,7 +22964,7 @@ function arcusPodePersistirContagem(leituraCompleta){
     fundo.addColorStop(0,tema.topo); fundo.addColorStop(1,tema.base);
     ctx.fillStyle=fundo; ctx.fillRect(0,0,W,H);
     if(tema.brilho){
-      var brilho=ctx.createRadialGradient(W/2,430,60,W/2,430,640);
+      var brilho=ctx.createRadialGradient(W/2,615,60,W/2,615,640);
       brilho.addColorStop(0,tema.brilho);
       brilho.addColorStop(1,"rgba(217,70,239,0)");
       ctx.fillStyle=brilho; ctx.fillRect(0,0,W,H);
@@ -22977,15 +22979,15 @@ function arcusPodePersistirContagem(leituraCompleta){
       ctx.arc(rnd()*W,rnd()*H,1+rnd()*2.4,0,Math.PI*2); ctx.fill();
     }
     ctx.globalAlpha=1;
-    /* arco do Arcus */
-    ctx.strokeStyle=tema.arco; ctx.lineWidth=14; ctx.lineCap="round";
-    ctx.beginPath(); ctx.arc(W/2,390,300,Math.PI,Math.PI*2); ctx.stroke();
-    /* aspas */
+    /* arco do Arcus pequeno e discreto (B4) */
+    ctx.strokeStyle=tema.arco; ctx.lineWidth=9; ctx.lineCap="round";
+    ctx.beginPath(); ctx.arc(W/2,280,175,Math.PI,Math.PI*2); ctx.stroke();
+    /* aspas proporcionais ao arco */
     ctx.fillStyle=tema.acento; ctx.textAlign="center";
-    ctx.font="800 150px Georgia,serif";
-    ctx.fillText("\u201c",W/2,355);
+    ctx.font="800 112px Georgia,serif";
+    ctx.fillText("\u201c",W/2,258);
     /* trecho: fonte encolhe ate caber na area de 500px
-       (430 a 930). A fonte minima e 34, a mesma conta do
+       (365 a 865, centro 615). A fonte minima e 34, a mesma conta do
        aviso: se nem assim couber, ficam as PRIMEIRAS linhas
        que cabem na area e so o final e cortado, com
        reticencias na ultima linha visivel. O bloco nunca
@@ -23010,12 +23012,21 @@ function arcusPodePersistirContagem(leituraCompleta){
     ctx.fillStyle=tema.texto;
     ctx.font=fonteTrecho(opcoes.fonte,tamanho);
     var alturaBloco=linhas.length*tamanho*1.46;
-    var y=Math.max(430+tamanho,430+((500-alturaBloco)/2)+tamanho);
+    var y=Math.max(365+tamanho,365+((500-alturaBloco)/2)+tamanho);
     linhas.forEach(function(l){ ctx.fillText(l,W/2,y); y+=tamanho*1.46; });
-    /* capa do livro no canto inferior direito */
-    var capaX=W-110-190, capaY=H-90-285, capaW=190, capaH=285;
+    /* cartao do livro (B4): painel com margens iguais dos
+       dois lados, capa a esquerda SEM borda (so sombra),
+       titulo e autora ao lado dela, alinhados pelo topo */
+    var px0=80, py0=940, px1=W-80, py1=1195;
     ctx.save();
-    ctx.shadowColor="rgba(0,0,0,0.45)"; ctx.shadowBlur=24; ctx.shadowOffsetY=12;
+    ctx.globalAlpha=0.09; ctx.fillStyle="#ffffff";
+    caminhoArredondado(ctx,px0,py0,px1-px0,py1-py0,28); ctx.fill();
+    ctx.globalAlpha=0.43; ctx.strokeStyle=tema.acento; ctx.lineWidth=2;
+    caminhoArredondado(ctx,px0,py0,px1-px0,py1-py0,28); ctx.stroke();
+    ctx.restore();
+    var capaX=px0+28, capaY=py0+15, capaW=150, capaH=225;
+    ctx.save();
+    ctx.shadowColor="rgba(0,0,0,0.45)"; ctx.shadowBlur=20; ctx.shadowOffsetY=10;
     caminhoArredondado(ctx,capaX,capaY,capaW,capaH,18);
     ctx.fillStyle=tema.base; ctx.fill();
     ctx.restore();
@@ -23033,33 +23044,48 @@ function arcusPodePersistirContagem(leituraCompleta){
       ctx.fillStyle=/^#[0-9a-fA-F]{6}$/.test(opcoes.cor||"")?opcoes.cor:"#7c3aed";
       ctx.fillRect(capaX,capaY,capaW,capaH);
       ctx.fillStyle="#ffffff"; ctx.textAlign="left";
-      ctx.font="800 30px Georgia,serif";
-      var capaLinhas=quebrarLinhas(ctx,String(titulo||""),capaW-36).slice(0,5);
-      var cy=capaY+52;
-      capaLinhas.forEach(function(l){ ctx.fillText(l,capaX+18,cy); cy+=38; });
+      ctx.font="800 24px Georgia,serif";
+      var capaLinhas=quebrarLinhas(ctx,String(titulo||""),capaW-28).slice(0,5);
+      var cy=capaY+42;
+      capaLinhas.forEach(function(l){ ctx.fillText(l,capaX+14,cy); cy+=30; });
     }
     ctx.restore();
-    caminhoArredondado(ctx,capaX,capaY,capaW,capaH,18);
-    ctx.strokeStyle=tema.acento; ctx.lineWidth=4; ctx.stroke();
-    /* titulo e autora a esquerda da capa */
+    /* titulo e autora ao lado da capa, pelo topo dela;
+       titulo longo quebra em duas linhas dentro do cartao
+       e a autora vem logo abaixo, sem sair do painel */
+    var tx=capaX+capaW+36, larguraTitulo=px1-28-tx;
     ctx.textAlign="left";
     ctx.fillStyle=tema.titulo;
-    ctx.font="800 54px Georgia,serif";
-    var titLinhas=quebrarLinhas(ctx,String(titulo||""),640).slice(0,2);
-    var ty=titLinhas.length>1?1012:1068;
-    titLinhas.forEach(function(l){ ctx.fillText(l,90,ty); ty+=56; });
-    if(autora){
-      ctx.fillStyle=tema.texto; ctx.font="600 38px Arial,sans-serif";
-      ctx.fillText("por @"+String(autora).replace(/^@/,""),90,1143);
+    ctx.font="800 56px Georgia,serif";
+    var titTodas=quebrarLinhas(ctx,String(titulo||""),larguraTitulo);
+    var titLinhas=titTodas.slice(0,2);
+    if(titTodas.length>2&&titLinhas.length){
+      var ultTit=titLinhas[1].replace(/[\s,;:]+$/,"");
+      while(ultTit&&ctx.measureText(ultTit+"\u2026").width>larguraTitulo&&/\s/.test(ultTit)){
+        ultTit=ultTit.replace(/\s+\S+$/,"").replace(/[\s,;:]+$/,"");
+      }
+      titLinhas[1]=ultTit+"\u2026";
     }
-    /* rodape enxuto: Arcus + @arcus.app e a frase do arco
-       em todos os temas (decisao do Henrique em 31/12/2026) */
-    ctx.fillStyle=tema.texto; ctx.font="800 46px Georgia,serif";
-    ctx.fillText("Arcus",90,1218);
+    var ty=capaY+62;
+    titLinhas.forEach(function(l){ ctx.fillText(l,tx,ty); ty+=62; });
+    if(autora){
+      ctx.fillStyle=tema.texto; ctx.font="600 40px Arial,sans-serif";
+      var nomeAutora="por @"+String(autora).replace(/^@/,"");
+      while(nomeAutora.length>4&&ctx.measureText(nomeAutora).width>larguraTitulo){
+        nomeAutora=nomeAutora.slice(0,-2).replace(/[\s@]+$/,"")+"\u2026";
+      }
+      ctx.fillText(nomeAutora,tx,ty+18);
+    }
+    /* assinatura em duas linhas, centralizada (B4):
+       Arcus maior, @arcus.app e a frase do arco menores */
+    ctx.textAlign="center";
+    ctx.fillStyle=tema.texto; ctx.font="800 54px Georgia,serif";
+    ctx.fillText("Arcus",W/2,1260);
     var rodape="@arcus.app \u00b7 Toda hist\u00f3ria tem um arco";
-    ctx.fillStyle=tema.rodape; ctx.font="600 30px Arial,sans-serif";
-    ctx.fillText(rodape,90,1265);
-    var estrelaX=90+ctx.measureText(rodape).width+28, estrelaY=1255;
+    ctx.fillStyle=tema.rodape; ctx.font="600 31px Arial,sans-serif";
+    var larguraRodape=ctx.measureText(rodape).width;
+    ctx.fillText(rodape,W/2-26,1312);
+    var estrelaX=W/2-26+larguraRodape/2+30, estrelaY=1302;
     ctx.fillStyle=tema.acento;
     ctx.beginPath();
     ctx.moveTo(estrelaX,estrelaY-16); ctx.lineTo(estrelaX+5,estrelaY-5);
