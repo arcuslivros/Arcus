@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 10:57";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 11:10";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -23131,6 +23131,39 @@ function arcusPodePersistirContagem(leituraCompleta){
        o trecho e a leitora, apagando o que nao quer */
     return partes.join("\n\n");
   }
+  /* texto puro de uma pagina da paginacao (a seguinte nao esta
+     na tela, entao nao da pra ler do DOM como a atual) */
+  function textoDaPaginaTrecho(pg){
+    if(!pg) return "";
+    var partes=[];
+    if(pg.layoutArcus&&Array.isArray(pg.layoutArcus.pars)){
+      partes=pg.layoutArcus.pars.map(function(t){
+        return String(t||"").replace(/[\uE000-\uF8FF]/g,"");
+      });
+    }else if(Array.isArray(pg.texto)){
+      var caixa=document.createElement("div");
+      caixa.innerHTML=pg.texto.map(function(x){ return "<p>"+x+"</p>"; }).join("");
+      caixa.querySelectorAll("p").forEach(function(el){
+        partes.push(el.textContent||"");
+      });
+    }
+    return partes.map(function(t){
+      return String(t||"").replace(/\s+/g," ").trim();
+    }).filter(function(t){
+      return t&&!/^\u2014\s*\d+\s*\u2014$/.test(t);
+    }).join("\n\n");
+  }
+  /* pagina seguinte DO MESMO capitulo (frase que atravessa a
+     virada); ultima pagina do capitulo nao tem seguinte aqui */
+  function textoPaginaSeguinte(){
+    try{
+      if(typeof livroAtual==="undefined"||!livroAtual) return "";
+      if(typeof paginasDoCapitulo!=="function") return "";
+      var pags=paginasDoCapitulo(livroAtual,capituloAtual);
+      if(!Array.isArray(pags)||paginaAtual+1>=pags.length) return "";
+      return textoDaPaginaTrecho(pags[paginaAtual+1]);
+    }catch(e){ return ""; }
+  }
   window.abrirCompartilharTrecho=function(){
     try{
       var l=(typeof livroAtual!=="undefined")?livroAtual:null;
@@ -23144,6 +23177,7 @@ function arcusPodePersistirContagem(leituraCompleta){
         +'<h3 style="margin:0 0 4px">Compartilhar trecho</h3>'
         +'<p style="margin:0 0 12px;color:#cfc4f5;font-size:13.5px;line-height:1.45">Página inteira — edite ou apague o que quiser.</p>'
         +'<textarea id="trecho-texto" rows="8" maxlength="1200" style="width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(196,181,253,.4);background:rgba(255,255,255,.06);color:#fff;padding:12px;font-size:15px;line-height:1.5"></textarea>'
+        +'<button type="button" class="btn sec" id="trecho-seguinte" style="width:100%;margin-top:8px">Incluir página seguinte</button>'
         +'<div style="display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:12.5px">'
         +'<span id="trecho-aviso" style="color:#fda4af;line-height:1.4"></span>'
         +'<span id="trecho-contador" style="color:#cfc4f5;white-space:nowrap"></span>'
@@ -23180,6 +23214,29 @@ function arcusPodePersistirContagem(leituraCompleta){
       }
       trechoNoTopo();
       if(window.requestAnimationFrame) requestAnimationFrame(trechoNoTopo);
+      /* frase que comeca numa pagina e termina na outra:
+         junta o texto da seguinte ao campo, respeitando o
+         limite de 1200; sem pagina seguinte, o botao some */
+      var btnSeguinte=modal.querySelector("#trecho-seguinte");
+      var textoSeguinte=textoPaginaSeguinte();
+      if(btnSeguinte&&!textoSeguinte) btnSeguinte.style.display="none";
+      if(btnSeguinte) btnSeguinte.onclick=function(){
+        if(btnSeguinte.disabled||!textoSeguinte) return;
+        var atual=campo.value;
+        var juncao=atual.trim()?atual.replace(/\s+$/,"")+"\n\n":"";
+        var espaco=1200-juncao.length;
+        if(espaco<=0){
+          btnSeguinte.disabled=true;
+          btnSeguinte.textContent="Sem espaço para a página seguinte";
+          return;
+        }
+        campo.value=juncao+textoSeguinte.slice(0,espaco);
+        btnSeguinte.disabled=true;
+        btnSeguinte.textContent="Página seguinte incluída";
+        try{ campo.setSelectionRange(juncao.length,juncao.length); }catch(e){}
+        atualizarContador();
+        redesenhar();
+      };
       var temaTrecho="roxo", fonteTrechoSel="serifada";
       try{
         var temaSalvo=localStorage.getItem("arcus_trecho_tema");
@@ -23306,7 +23363,9 @@ function arcusPodePersistirContagem(leituraCompleta){
     desenharImagemTrecho:desenharImagemTrecho,
     TEMAS_TRECHO:TEMAS_TRECHO,
     avaliarTrechoImagem:avaliarTrechoImagem,
-    textoPaginaAtual:textoPaginaAtual
+    textoPaginaAtual:textoPaginaAtual,
+    textoDaPaginaTrecho:textoDaPaginaTrecho,
+    textoPaginaSeguinte:textoPaginaSeguinte
   };
 })();
 </script>
