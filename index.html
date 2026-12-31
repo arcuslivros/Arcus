@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 02:02";</script>
+<script>window.ARCUS_VERSAO = "2026-12-31 09:25";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -290,7 +290,7 @@ input, textarea, [contenteditable] { -webkit-user-select:text; user-select:text;
   </button>
 </header>
 
-<div id="splash-arcus" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:linear-gradient(180deg,#2a1454,#17102b)"><div style="font-family:'Playfair Display',serif;font-size:54px;font-weight:800;color:#fff">Arc<span style="background:linear-gradient(90deg,#fde68a,#f9a8d4,#c4b5fd,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent">us</span></div><div class="girando"></div><p style="margin:0;color:#e9e2ff;font-weight:800">Carregando...</p></div><main id="app"><div class="girando"></div></main>
+<div id="splash-arcus" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:linear-gradient(180deg,#2a1454,#17102b)"><div style="font-family:'Playfair Display',serif;font-size:54px;font-weight:800;color:#fff">Arc<span style="background:linear-gradient(90deg,#fde68a,#f9a8d4,#c4b5fd,#7dd3fc);-webkit-background-clip:text;background-clip:text;color:transparent">us</span></div><svg class="arcus-infinito" viewBox="-12 8 124 84" width="132" height="90" aria-hidden="true"><path d="M50 50 C50 32 66 20 80 20 C95 20 104 33 104 50 C104 67 95 80 80 80 C66 80 50 68 50 50 C50 32 34 20 20 20 C5 20 -4 33 -4 50 C-4 67 5 80 20 80 C34 80 50 68 50 50 Z" fill="none" stroke="#8b5cf6" stroke-width="5" stroke-linecap="round" opacity="0.95"/><circle r="11" fill="#e879f9" opacity="0.35"><animateMotion dur="2.2s" repeatCount="indefinite" path="M50 50 C50 32 66 20 80 20 C95 20 104 33 104 50 C104 67 95 80 80 80 C66 80 50 68 50 50 C50 32 34 20 20 20 C5 20 -4 33 -4 50 C-4 67 5 80 20 80 C34 80 50 68 50 50 Z"/></circle><circle r="6" fill="#f0abfc" stroke="#d946ef" stroke-width="2"><animateMotion dur="2.2s" repeatCount="indefinite" path="M50 50 C50 32 66 20 80 20 C95 20 104 33 104 50 C104 67 95 80 80 80 C66 80 50 68 50 50 C50 32 34 20 20 20 C5 20 -4 33 -4 50 C-4 67 5 80 20 80 C34 80 50 68 50 50 Z"/></circle></svg><p style="margin:0;color:#e9e2ff;font-weight:800">Carregando...</p></div><main id="app"><div class="girando"></div></main>
 <script>try{var __h=sessionStorage.getItem("arcus_html");if(__h&&/Gestão do Arcus|g-codigos|g-denuncias|g-pagamentos|Denúncias recebidas|Contas cadastradas|← Gestão|← Arquivos lançados|data-gestao-revisao|data-perfil-oficial-gestao/.test(__h)){sessionStorage.removeItem("arcus_html");__h=null;}if(__h&&__h.length<300000&&__h.indexOf("carregando-perfil")<0){window.__htmlRestaurado=true;document.getElementById("app").innerHTML=__h;var __t=sessionStorage.getItem("arcus_topo");if(__t!==null)document.getElementById("topo").style.display=__t;var __y=+sessionStorage.getItem("arcus_y")||0;if(__y)window.scrollTo(0,__y);}}catch(e){}</script>
 
 <nav class="nav" id="nav" style="display:none">
@@ -22685,5 +22685,350 @@ function arcusPodePersistirContagem(leituraCompleta){
 })();
 </script>
 <script>/* contador visita anonimo: 1x por aba, so o numero */(function(){try{var k="arcus-visita-app";if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,"1");fetch("https://arcus-gestao-avisos.henryfigueira539.workers.dev/visita",{method:"POST",keepalive:true,headers:{"Content-Type":"text/plain"},body:JSON.stringify({pagina:"app"})}).catch(function(){});}catch(e){}})();</script>
+<script>
+/* ===== pacote 2026-12-31: infinito no carregamento, backup da
+   propria obra e imagem de trecho pra compartilhar ===== */
+(function(){
+  "use strict";
+
+  /* ---------- 1: infinito roxo, pontinho neon circulando no oito ----------
+     So na tela de carregamento (splash + overlay unico). O spinner
+     global .girando dos botoes/listas continua igual. */
+  var CAMINHO_INFINITO = "M50 50 C50 32 66 20 80 20 C95 20 104 33 104 50 C104 67 95 80 80 80 C66 80 50 68 50 50 C50 32 34 20 20 20 C5 20 -4 33 -4 50 C-4 67 5 80 20 80 C34 80 50 68 50 50 Z";
+  function htmlInfinito(){
+    return '<svg class="arcus-infinito" viewBox="-12 8 124 84" width="132" height="90" aria-hidden="true">'
+      + '<path d="'+CAMINHO_INFINITO+'" fill="none" stroke="#8b5cf6" stroke-width="5" stroke-linecap="round" opacity="0.95"/>'
+      + '<circle r="11" fill="#e879f9" opacity="0.35"><animateMotion dur="2.2s" repeatCount="indefinite" path="'+CAMINHO_INFINITO+'"/></circle>'
+      + '<circle r="6" fill="#f0abfc" stroke="#d946ef" stroke-width="2"><animateMotion dur="2.2s" repeatCount="indefinite" path="'+CAMINHO_INFINITO+'"/></circle>'
+      + '</svg>';
+  }
+  function trocarSpinnerPorInfinito(raiz){
+    try{
+      var alvos=[];
+      var splash=document.getElementById("splash-arcus");
+      if(splash) alvos.push(splash);
+      var overlay=document.getElementById("arcus-loading-final");
+      if(overlay) alvos.push(overlay);
+      alvos.forEach(function(box){
+        var spin=box.querySelector(".girando,.arcus-spin-final");
+        if(spin){
+          var wrap=document.createElement("div");
+          wrap.innerHTML=htmlInfinito();
+          spin.replaceWith(wrap.firstChild);
+        }
+      });
+    }catch(e){}
+  }
+  trocarSpinnerPorInfinito();
+  if(window.MutationObserver){
+    new MutationObserver(function(){ trocarSpinnerPorInfinito(); })
+      .observe(document.body,{childList:true,subtree:false});
+  }
+
+  /* ---------- utilidades ---------- */
+  function escH(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function slugArquivo(s){
+    return String(s||"obra").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+      .toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60)||"obra";
+  }
+  function textoPuroCapitulo(html){
+    var t=String(html||"");
+    /* meta do capitulo (nome etc.) nao entra no backup */
+    try{
+      if(window.__arcusMetaCapitulo&&window.__arcusMetaCapitulo.extrair){
+        var meta=window.__arcusMetaCapitulo.extrair(t);
+        if(meta&&typeof meta.texto==="string") t=meta.texto;
+      }
+    }catch(e){}
+    t=t.replace(/<img[^>]*>/gi,"\n[imagem]\n")
+       .replace(/<br\s*\/?>/gi,"\n")
+       .replace(/<\/p>/gi,"\n\n").replace(/<\/div>/gi,"\n")
+       .replace(/<[^>]+>/g,"");
+    var ta=document.createElement("textarea"); ta.innerHTML=t;
+    return ta.value.replace(/\n{3,}/g,"\n\n").trim();
+  }
+  function montarBackupTexto(obra, capitulos){
+    var linhas=[];
+    linhas.push(String(obra.titulo||"Sem título"));
+    if(obra.genero) linhas.push("Gênero: "+obra.genero);
+    linhas.push("");
+    linhas.push("Sinopse");
+    linhas.push(String(obra.sinopse||"").trim()||"(sem sinopse)");
+    (capitulos||[]).forEach(function(c){
+      linhas.push("");
+      linhas.push("— — —");
+      linhas.push("");
+      linhas.push(c.nome ? ("Capítulo "+c.numero+" — "+c.nome) : ("Capítulo "+c.numero));
+      linhas.push("");
+      linhas.push(c.texto||"(capítulo vazio)");
+    });
+    linhas.push("");
+    linhas.push("— Backup gerado no Arcus —");
+    return linhas.join("\n");
+  }
+  function baixarBlob(blob, nome){
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement("a");
+    a.href=url; a.download=nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} },4000);
+  }
+
+  /* ---------- 2: backup da propria obra (Estudio) ---------- */
+  window.baixarBackupObra=async function(id, btn){
+    try{
+      var o=(typeof OBRAS!=="undefined"?OBRAS:[])
+        .find(function(x){ return String(x.id)===String(id); });
+      if(!o){ toast("Não achei essa obra agora — volta ao Estúdio e abre ela de novo"); return; }
+      if(typeof capRef!=="function"||typeof db==="undefined"||!db){
+        toast("Sem conexão com o banco agora — tenta de novo com internet"); return;
+      }
+      if(btn){ btn.disabled=true; btn.textContent="Preparando backup..."; }
+      var total=Number(o.capitulos)||0, capitulos=[];
+      for(var n=1;n<=total;n++){
+        var c=await capRef(id,n).get();
+        var d=c.exists?(c.data()||{}):{};
+        var nome=d.nome||"";
+        if(!nome){ try{
+          var meta=window.__arcusMetaCapitulo&&window.__arcusMetaCapitulo.extrair
+            ? window.__arcusMetaCapitulo.extrair(d.texto||"") : null;
+          if(meta&&meta.nome) nome=meta.nome;
+        }catch(e){} }
+        capitulos.push({numero:n, nome:nome, texto:textoPuroCapitulo(d.texto||"")});
+      }
+      var texto=montarBackupTexto(o,capitulos);
+      baixarBlob(new Blob(["\ufeff"+texto],{type:"text/plain;charset=utf-8"}),
+        slugArquivo(o.titulo)+"-backup-arcus.txt");
+      toast("Backup baixado — teu texto é teu, guardado no teu aparelho");
+    }catch(e){
+      toast("Não consegui gerar o backup agora — confere a conexão e tenta de novo");
+    }finally{
+      if(btn&&btn.isConnected){ btn.disabled=false; btn.textContent="Baixar backup da obra (.txt)"; }
+    }
+  };
+  function injetarBotaoBackup(id){
+    try{
+      if(document.getElementById("btn-backup-obra")) return;
+      var o=(typeof OBRAS!=="undefined"?OBRAS:[])
+        .find(function(x){ return String(x.id)===String(id); });
+      if(!o) return; /* so obra da propria conta (lista do Estudio) */
+      var botoes=document.querySelectorAll("#app button");
+      for(var i=0;i<botoes.length;i++){
+        var oc=botoes[i].getAttribute("onclick")||"";
+        if(oc.indexOf("apagarObra(")>=0){
+          var b=document.createElement("button");
+          b.id="btn-backup-obra"; b.className="btn sec";
+          b.style.cssText="width:100%;margin-top:10px";
+          b.textContent="Baixar backup da obra (.txt)";
+          b.onclick=function(){ window.baixarBackupObra(id,b); };
+          botoes[i].parentNode.insertBefore(b,botoes[i]);
+          return;
+        }
+      }
+    }catch(e){}
+  }
+  if(typeof telaObra==="function"){
+    var telaObraAntesPacote=telaObra;
+    telaObra=async function(id){
+      var r=await telaObraAntesPacote(id);
+      injetarBotaoBackup(id);
+      return r;
+    };
+  }
+
+  /* ---------- 3: imagem de trecho pra compartilhar ---------- */
+  function quebrarLinhas(ctx, texto, larguraMax){
+    var palavras=String(texto||"").trim().split(/\s+/).filter(Boolean);
+    var linhas=[], atual="";
+    palavras.forEach(function(p){
+      var tentativa=atual?atual+" "+p:p;
+      if(ctx.measureText(tentativa).width>larguraMax&&atual){
+        linhas.push(atual); atual=p;
+      }else atual=tentativa;
+    });
+    if(atual) linhas.push(atual);
+    return linhas;
+  }
+  function desenharImagemTrecho(canvas, trecho, titulo, autora){
+    var W=1080,H=1350;
+    canvas.width=W; canvas.height=H;
+    var ctx=canvas.getContext("2d");
+    var fundo=ctx.createLinearGradient(0,0,0,H);
+    fundo.addColorStop(0,"#2a1454"); fundo.addColorStop(0.55,"#1d0f3d");
+    fundo.addColorStop(1,"#120826");
+    ctx.fillStyle=fundo; ctx.fillRect(0,0,W,H);
+    /* brilho roxo */
+    var brilho=ctx.createRadialGradient(W/2,430,60,W/2,430,640);
+    brilho.addColorStop(0,"rgba(217,70,239,0.28)");
+    brilho.addColorStop(1,"rgba(217,70,239,0)");
+    ctx.fillStyle=brilho; ctx.fillRect(0,0,W,H);
+    /* estrelas */
+    var semente=42;
+    function rnd(){ semente=(semente*1103515245+12345)%2147483648; return semente/2147483648; }
+    for(var i=0;i<70;i++){
+      ctx.globalAlpha=0.25+rnd()*0.65;
+      ctx.fillStyle=i%5?"#ffffff":"#f9a8d4";
+      ctx.beginPath();
+      ctx.arc(rnd()*W,rnd()*H,1+rnd()*2.4,0,Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha=1;
+    /* arco do Arcus */
+    var arco=ctx.createLinearGradient(140,0,W-140,0);
+    arco.addColorStop(0,"#fde68a"); arco.addColorStop(0.38,"#f9a8d4");
+    arco.addColorStop(0.7,"#c4b5fd"); arco.addColorStop(1,"#7dd3fc");
+    ctx.strokeStyle=arco; ctx.lineWidth=13; ctx.lineCap="round";
+    ctx.beginPath(); ctx.arc(W/2,470,330,Math.PI*1.08,Math.PI*1.92); ctx.stroke();
+    /* aspas */
+    ctx.fillStyle="#e879f9"; ctx.textAlign="center";
+    ctx.font="800 150px Georgia,serif";
+    ctx.fillText("“",W/2,400);
+    /* trecho: fonte encolhe ate caber */
+    var texto=String(trecho||"").trim();
+    var tamanho=64, linhas=[];
+    while(tamanho>=34){
+      ctx.font="italic 600 "+tamanho+"px Georgia,serif";
+      linhas=quebrarLinhas(ctx,texto,W-220);
+      if(linhas.length*(tamanho*1.42)<=560) break;
+      tamanho-=5;
+    }
+    if(linhas.length*(tamanho*1.42)>560){
+      var maxLinhas=Math.max(3,Math.floor(560/(tamanho*1.42)));
+      linhas=linhas.slice(0,maxLinhas);
+      linhas[maxLinhas-1]=linhas[maxLinhas-1].replace(/\s*\S*$/,"")+"…";
+    }
+    ctx.fillStyle="#ffffff";
+    ctx.font="italic 600 "+tamanho+"px Georgia,serif";
+    var y=520+((560-linhas.length*tamanho*1.42)/2)+tamanho;
+    linhas.forEach(function(l){ ctx.fillText(l,W/2,y); y+=tamanho*1.42; });
+    /* titulo e autora */
+    ctx.fillStyle="#fde68a";
+    ctx.font="800 46px Georgia,serif";
+    var titLinhas=quebrarLinhas(ctx,String(titulo||""),W-260).slice(0,2);
+    var ty=1140;
+    titLinhas.forEach(function(l){ ctx.fillText(l,W/2,ty); ty+=56; });
+    if(autora){
+      ctx.fillStyle="#e9e2ff"; ctx.font="600 34px Arial,sans-serif";
+      ctx.fillText("por @"+String(autora).replace(/^@/,""),W/2,ty+6);
+    }
+    /* rodape */
+    ctx.fillStyle="#ffffff"; ctx.font="800 44px Georgia,serif";
+    ctx.fillText("Arcus",W/2,1288);
+    ctx.fillStyle="#c4b5fd"; ctx.font="600 27px Arial,sans-serif";
+    ctx.fillText("@arcus.app · Toda história tem um arco ✨",W/2,1326);
+    return canvas;
+  }
+  function textoPaginaAtual(){
+    var pagina=document.getElementById("pagina-livro");
+    if(!pagina) return "";
+    var ps=pagina.querySelectorAll("p");
+    var partes=[];
+    ps.forEach(function(p){
+      var t=(p.textContent||"").trim();
+      if(t&&!/^—\s*\d+\s*—$/.test(t)) partes.push(t);
+    });
+    var texto=partes.join(" ").replace(/\s+/g," ").trim();
+    if(texto.length>340) texto=texto.slice(0,337).trim()+"…";
+    return texto;
+  }
+  window.abrirCompartilharTrecho=function(){
+    try{
+      var l=(typeof livroAtual!=="undefined")?livroAtual:null;
+      if(!l){ toast("Abre um livro primeiro"); return; }
+      var antigo=document.getElementById("modal-trecho-arcus");
+      if(antigo) antigo.remove();
+      var modal=document.createElement("div");
+      modal.id="modal-trecho-arcus";
+      modal.style.cssText="position:fixed;inset:0;z-index:10005;background:rgba(10,5,24,.88);display:flex;align-items:center;justify-content:center;padding:16px;overflow-y:auto";
+      modal.innerHTML='<div style="background:#1d0f3d;border:1px solid rgba(196,181,253,.35);border-radius:20px;padding:18px;width:min(430px,100%);color:#fff">'
+        +'<h3 style="margin:0 0 4px">Compartilhar trecho</h3>'
+        +'<p style="margin:0 0 12px;color:#cfc4f5;font-size:13.5px;line-height:1.45">Edita o trecho se quiser e posta a imagem onde tu quiser — Stories, X, TikTok.</p>'
+        +'<textarea id="trecho-texto" rows="4" maxlength="420" style="width:100%;box-sizing:border-box;border-radius:12px;border:1px solid rgba(196,181,253,.4);background:rgba(255,255,255,.06);color:#fff;padding:12px;font-size:15px;line-height:1.5"></textarea>'
+        +'<canvas id="trecho-canvas" style="width:100%;border-radius:14px;margin-top:12px;display:block"></canvas>'
+        +'<div style="display:flex;gap:10px;margin-top:14px">'
+        +'<button class="btn" id="trecho-compartilhar" style="flex:1">Compartilhar</button>'
+        +'<button class="btn sec" id="trecho-baixar" style="flex:1">Baixar imagem</button>'
+        +'</div>'
+        +'<button class="btn sec" id="trecho-fechar" style="width:100%;margin-top:10px">Fechar</button>'
+        +'</div>';
+      document.body.appendChild(modal);
+      var campo=modal.querySelector("#trecho-texto");
+      var canvas=modal.querySelector("#trecho-canvas");
+      campo.value=textoPaginaAtual();
+      function redesenhar(){
+        desenharImagemTrecho(canvas,campo.value,l.titulo,l.autora);
+      }
+      redesenhar();
+      var timer=null;
+      campo.addEventListener("input",function(){
+        clearTimeout(timer); timer=setTimeout(redesenhar,180);
+      });
+      modal.querySelector("#trecho-fechar").onclick=function(){ modal.remove(); };
+      modal.addEventListener("click",function(e){ if(e.target===modal) modal.remove(); });
+      function gerarBlob(cb){
+        redesenhar();
+        if(canvas.toBlob) canvas.toBlob(cb,"image/png");
+        else cb(null);
+      }
+      modal.querySelector("#trecho-baixar").onclick=function(){
+        gerarBlob(function(blob){
+          if(!blob){ toast("Não consegui gerar a imagem agora"); return; }
+          baixarBlob(blob,slugArquivo(l.titulo)+"-trecho-arcus.png");
+          toast("Imagem baixada");
+        });
+      };
+      modal.querySelector("#trecho-compartilhar").onclick=function(){
+        gerarBlob(async function(blob){
+          if(!blob){ toast("Não consegui gerar a imagem agora"); return; }
+          var arquivo=null;
+          try{ arquivo=new File([blob],slugArquivo(l.titulo)+"-trecho-arcus.png",{type:"image/png"}); }catch(e){}
+          if(arquivo&&navigator.share&&navigator.canShare&&navigator.canShare({files:[arquivo]})){
+            try{
+              await navigator.share({files:[arquivo],
+                title:String(l.titulo||"Arcus"),
+                text:"Lendo no Arcus, sem anúncio ✨ @arcus.app"});
+              return;
+            }catch(e){ if(e&&e.name==="AbortError") return; }
+          }
+          baixarBlob(blob,slugArquivo(l.titulo)+"-trecho-arcus.png");
+          toast("Imagem baixada — posta onde tu quiser");
+        });
+      };
+    }catch(e){ toast("Não consegui abrir o compartilhar trecho agora"); }
+  };
+  function injetarBotaoTrecho(){
+    try{
+      var leitor=document.getElementById("leitor-tela");
+      if(!leitor||document.getElementById("btn-trecho-arcus")) return;
+      var controles=leitor.querySelector(".controles-pagina");
+      if(!controles) return;
+      var b=document.createElement("button");
+      b.id="btn-trecho-arcus"; b.className="btn sec";
+      b.style.cssText="width:100%;margin-top:12px";
+      b.textContent="✨ Compartilhar trecho";
+      b.onclick=function(){ window.abrirCompartilharTrecho(); };
+      controles.parentNode.insertBefore(b,controles.nextSibling);
+    }catch(e){}
+  }
+  if(typeof desenharPagina==="function"){
+    var desenharAntesPacote=desenharPagina;
+    desenharPagina=function(){
+      var r=desenharAntesPacote();
+      injetarBotaoTrecho();
+      return r;
+    };
+  }
+
+  window.__arcusPacoteHojeTeste={
+    htmlInfinito:htmlInfinito,
+    slugArquivo:slugArquivo,
+    textoPuroCapitulo:textoPuroCapitulo,
+    montarBackupTexto:montarBackupTexto,
+    quebrarLinhas:quebrarLinhas,
+    desenharImagemTrecho:desenharImagemTrecho,
+    textoPaginaAtual:textoPaginaAtual
+  };
+})();
+</script>
 </body>
 </html>
