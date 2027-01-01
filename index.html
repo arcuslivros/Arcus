@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2027-01-01 12:53";</script>
+<script>window.ARCUS_VERSAO = "2027-01-01 13:42";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -1488,6 +1488,15 @@ function carregarLocal(uid){
   }catch(e){}
 }
 document.addEventListener("click", ()=>setTimeout(salvarLocal,0));
+async function compartilharObra(id){
+  const l = (typeof LIVROS!=="undefined"?LIVROS:[]).find(x=>Number(x.id)===Number(id));
+  const url = location.origin+location.pathname+"#obra="+Number(id);
+  const texto = l ? ("Olha essa obra no Arcus: "+l.titulo+" — dá pra ler o capítulo 1 grátis, sem anúncio ✨") : "Olha essa obra no Arcus ✨";
+  if(navigator.share){ try{ await navigator.share({title:l?l.titulo:"Arcus", text:texto, url}); return; }catch(e){ if(e&&e.name==="AbortError") return; } }
+  let ok=false;
+  try{ if(navigator.clipboard){ await navigator.clipboard.writeText(url); ok=true; } }catch(e){}
+  toast(ok ? "Link copiado — agora é só colar onde quiser indicar" : url);
+}
 async function copiarLinkObra(){
   const campo = document.getElementById("link-obra");
   if(!campo) return;
@@ -1823,7 +1832,10 @@ function telaLivro(id){
   if(!visivel18Arcus(l)){
     toast("Conteúdo +18 está escondido nas suas Configurações"); irPara("inicio"); return; }
   mostrar(`
-    <button class="voltar" onclick="irPara(aba)">← Voltar</button>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:16px">
+      <button class="voltar" style="margin-bottom:0" onclick="irPara(aba)">← Voltar</button>
+      <button class="voltar" style="margin-bottom:0" onclick="compartilharObra(${Number(l.id)||0})" aria-label="Compartilhar obra">↗ Compartilhar</button>
+    </div>
     <div class="detalhe-topo">
       <div class="detalhe-artes">
         <div class="capa" style="background:${corSegura(l.cor)}">${l.capa ? `<img loading="lazy" decoding="async" src="${urlImgSegura(l.capa)}" alt="">` : `<b>${escTextoArcus(l.titulo)}</b><small>${escTextoArcus(l.autora)}</small>`}<span class="selo">${seloObra(l.area)}</span></div>
