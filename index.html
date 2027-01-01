@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#17102b">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://*.workers.dev https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://www.gstatic.com https://arcus-a8967.firebaseapp.com https://apis.google.com; frame-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; child-src https://arcus-a8967.firebaseapp.com https://accounts.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self' https://accounts.google.com">
-<script>window.ARCUS_VERSAO = "2026-12-31 16:20";</script>
+<script>window.ARCUS_VERSAO = "2027-01-01 12:53";</script>
 <script>
 /* ===== lote1 XSS: validacao/escape de tudo que vem do Firestore/usuario ===== */
 function escTextoArcus(v){ return String(v==null?"":v).replace(/[&<>"']/g,function(c){
@@ -3370,7 +3370,7 @@ function telaObra(id){
     ${linkObraAberto ? `
     <div class="card" style="margin-top:12px;text-align:center">
       <p class="muted" style="margin:0 0 10px;font-size:13.5px">Link direto para esta obra:</p>
-      <div class="campo" style="margin:0 0 12px"><input id="link-obra" readonly value="https://arcus.app/livro/${idSeguro(o.id)}"></div>
+      <div class="campo" style="margin:0 0 12px"><input id="link-obra" readonly value="${location.origin+location.pathname}#obra=${idSeguro(o.id)}"></div>
       <button class="btn" style="width:100%" onclick="copiarLinkObra()">Copiar link</button>
       <p class="muted" style="margin:12px 0 0;line-height:1.55;font-size:13.5px">Divulgue a sua obra para aumentar o seu potencial de ganho. Cole o link no TikTok, no WhatsApp, onde quiser.</p>
     </div>` : ""}
@@ -4429,7 +4429,10 @@ function pingConvidadaContador(){
   }catch(e){}
 }
 async function entrarConvidada(livroId){
-  if(usuarioAtual){ entrarApp(); return; }
+  if(usuarioAtual){ entrarApp();
+    const idLogada=Number(livroId)||0;
+    if(idLogada) abrirObraDoLink(idLogada);
+    return; }
   modoConvidada=true;
   pingConvidadaContador();
   dentroDoApp=true;
@@ -4452,8 +4455,39 @@ async function entrarConvidada(livroId){
   }
   if(erroCatalogoConvidada) toast(erroCatalogoConvidada);
 }
+function idObraDoLink(){
+  const m=String(location.hash||"").match(/^#obra=(\d+)/);
+  return m?Number(m[1]):0;
+}
+/* link compartilhado da obra (#obra=id): abre a obra em qualquer
+   caminho — sem conta entra como convidada (cap. 1), logada abre
+   direto, e com o app ja aberto o hashchange resolve. Antes so o
+   caminho logado no boot abria; sem conta caia na tela inicial. */
+async function abrirObraDoLink(id){
+  id=Number(id)||0; if(!id) return;
+  if(!usuarioAtual && !ehConvidada()){ entrarConvidada(id); return; }
+  if(typeof bloqueioConta!=="undefined" && bloqueioConta && !ehAdmin) return;
+  if(!dentroDoApp) entrarApp();
+  if(!LIVROS.some(l=>l.id===id)){
+    try{ await carregarObras(); }catch(e){}
+  }
+  if(!LIVROS.some(l=>l.id===id)){
+    /* obra nova fora do cache de 30 min do catalogo: relê uma vez */
+    try{ localStorage.removeItem("arcus_catalogo_em"); }catch(e){}
+    try{ await carregarObras(); }catch(e){}
+  }
+  if(LIVROS.some(l=>l.id===id)){
+    try{ history.replaceState(history.state,"",location.pathname+location.search); }catch(e){}
+    telaLivro(id);
+  }else toast("Não achei esse livro no Arcus — dá uma olhada na vitrine");
+}
+window.addEventListener("hashchange",()=>{
+  const id=idObraDoLink(); if(id) abrirObraDoLink(id);
+});
 function telaEntradaInicial(){
   if(usuarioAtual) return;
+  const idLink=idObraDoLink();
+  if(idLink){ entrarConvidada(idLink); return; }
   let params=null;
   try{ params=new URLSearchParams(location.search); }catch(e){}
   if(params && params.get("convidada")==="1"){
@@ -4875,7 +4909,7 @@ carregarPerfil = async u => {
   }catch(e){}
   await perfilBase(u); await carregarObras();
   const m = location.hash.match(/^#obra=(\d+)/);
-  setTimeout(()=>{ if(m && LIVROS.some(l=>l.id===+m[1])){ history.replaceState(history.state,"",location.pathname); telaLivro(+m[1]); }
+  setTimeout(()=>{ if(m){ if(typeof abrirObraDoLink==="function") abrirObraDoLink(+m[1]); }
     else if(dentroDoApp && window.__aposCarregarDados) __aposCarregarDados(); }, 0);
 };
 const estanteBase = telaEstante;
